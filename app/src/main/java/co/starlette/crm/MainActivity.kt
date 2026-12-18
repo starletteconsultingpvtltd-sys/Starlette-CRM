@@ -2,6 +2,7 @@ package co.starlette.crm
 
 import android.os.Bundle
 import android.content.Context
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,6 +40,16 @@ private fun saveAssignments(c:Context,a:List<Assignment>){val j=JSONArray();a.fo
 private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"))}}
 private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
+private fun csvCell(value:String)="\""+value.replace("\"","\"\"")+"\""
+private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
+    val out=StringBuilder()
+    out.append("Lead Name,Phone,Project,Status,Assigned Caller,Notes\n")
+    leads.forEach { lead ->
+        val caller=users.firstOrNull { it.id==lead.assignedTo }?.name ?: lead.assignedTo
+        out.append(listOf(lead.name,lead.phone,lead.projectName,lead.status,caller,lead.notes).joinToString(","){csvCell(it)}).append("\n")
+    }
+    return out.toString()
+}
 private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true),run { val p=o.optJSONArray("permissions")?:JSONArray(); (0 until p.length()).map{p.getString(it)}.toSet() })}}
 private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active).put("permissions",JSONArray(it.permissions.toList())))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
 
@@ -99,7 +110,14 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  items(leads.filter{lead->val q=leadSearch.trim();q.isBlank()||lead.name.contains(q,true)||lead.phone.contains(q,true)||lead.projectName.contains(q,true)||lead.notes.contains(q,true)}){lead->Surface(color=Color.White,shape=RoundedCornerShape(15.dp)){Column(Modifier.fillMaxWidth().padding(14.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink);Text(lead.phone.ifBlank{"No phone"}+" • "+lead.projectName,fontSize=11.sp,color=muted)};Text(lead.status,color=violet,fontSize=11.sp)};Text(if(lead.assignedTo.isBlank())"Unassigned" else "Caller: "+(users.firstOrNull{it.id==lead.assignedTo}?.name?:lead.assignedTo),fontSize=11.sp,color=violet);if(lead.notes.isNotBlank())Text(lead.notes,fontSize=11.sp,color=muted);Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){TextButton(onClick={leadStatusTarget=lead}){Text("Update status")};TextButton(onClick={deleteLeadTarget=lead}){Text("Delete",color=Color(0xFFD45B68))}}}}
  }
  }
- "Reports"->{item{Tile("Performance reports","Reports and Excel export will be connected after attendance and call outcome tracking are implemented.",Icons.Default.Assessment){}}}
+ "Reports"->{
+ item{Text("Performance reports",fontWeight=FontWeight.Bold,fontSize=19.sp,color=ink)}
+ item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Total leads",leads.size.toString(),Modifier.weight(1f));Stat("Assigned",leads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f));Stat("Unassigned",leads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))}}
+ item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Lead status breakdown",fontWeight=FontWeight.SemiBold,color=ink);val statusNames=listOf("New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid");statusNames.forEach{status->Row(verticalAlignment=Alignment.CenterVertically){Text(status,color=muted,fontSize=12.sp,modifier=Modifier.weight(1f));Text(leads.count{it.status==status}.toString(),fontWeight=FontWeight.Bold,color=ink)}}}}}
+ item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Project-wise lead summary",fontWeight=FontWeight.SemiBold,color=ink);if(projects.isEmpty())Text("No projects created yet.",color=muted,fontSize=12.sp);projects.forEach{project->val projectLeads=leads.filter{it.projectName==project.name};Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(project.name,fontWeight=FontWeight.Medium,color=ink);Text(project.client,fontSize=11.sp,color=muted)};Column(horizontalAlignment=Alignment.End){Text(projectLeads.size.toString()+" leads",fontWeight=FontWeight.SemiBold,color=ink);Text(projectLeads.count{it.assignedTo.isNotBlank()}.toString()+" assigned",fontSize=11.sp,color=violet)}}}}}}
+ item{Button(onClick={val csv=buildLeadReportCsv(leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Lead Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share lead report"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export / Share Lead CSV")}}
+ item{Text("Report data is based on leads currently saved on this device. Calling time, attendance and caller productivity reports will be added with those tracking features.",fontSize=11.sp,color=muted)}
+ }
  }
  }
  }
