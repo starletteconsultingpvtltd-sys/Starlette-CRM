@@ -76,7 +76,8 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  item{Tile("Add Team Lead / Caller","Create login ID and password",Icons.Default.PersonAdd){add=true}}
  item{Tile("Manage Team & Permissions","Activate accounts and control Team Lead access",Icons.Default.Groups){tab="Team"}}
  item{Tile("Create Projects","Set up clients and campaigns",Icons.Default.FolderOpen){tab="Projects"}}
- item{Tile("Lead Management","Add, import and distribute campaign leads",Icons.Default.ContactPhone){tab="Leads"}}\n item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
+ item{Tile("Lead Management","Add, import and distribute campaign leads",Icons.Default.ContactPhone){tab="Leads"}}
+ item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
  }
  "Team"->{
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={add=true}){Text("+ Add")}}}
