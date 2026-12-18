@@ -63,7 +63,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
  var tab by remember{mutableStateOf("Dashboard")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)}
- var projects by remember{mutableStateOf(loadProjects(c))};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)}
+ var projects by remember{mutableStateOf(loadProjects(c))};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)}
  Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
  item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick=logout){Text("Logout")}}}
@@ -95,7 +95,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Total leads",leads.size.toString(),Modifier.weight(1f));Stat("Unassigned",leads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f));Stat("Assigned",leads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f))}}
  item{Tile("Distribute leads","Automatically distribute project leads among its assigned active callers",Icons.Default.Send){distributeProject=true}}
  if(leads.isEmpty())item{Text("No leads yet. Add a lead or import a CSV file.",color=muted)}
- items(leads){lead->Surface(color=Color.White,shape=RoundedCornerShape(15.dp)){Column(Modifier.fillMaxWidth().padding(14.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink);Text(lead.phone.ifBlank{"No phone"}+" • "+lead.projectName,fontSize=11.sp,color=muted)};Text(lead.status,color=violet,fontSize=11.sp)};Text(if(lead.assignedTo.isBlank())"Unassigned" else "Caller: "+(users.firstOrNull{it.id==lead.assignedTo}?.name?:lead.assignedTo),fontSize=11.sp,color=violet);if(lead.notes.isNotBlank())Text(lead.notes,fontSize=11.sp,color=muted)}}
+ items(leads){lead->Surface(color=Color.White,shape=RoundedCornerShape(15.dp)){Column(Modifier.fillMaxWidth().padding(14.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink);Text(lead.phone.ifBlank{"No phone"}+" • "+lead.projectName,fontSize=11.sp,color=muted)};Text(lead.status,color=violet,fontSize=11.sp)};Text(if(lead.assignedTo.isBlank())"Unassigned" else "Caller: "+(users.firstOrNull{it.id==lead.assignedTo}?.name?:lead.assignedTo),fontSize=11.sp,color=violet);if(lead.notes.isNotBlank())Text(lead.notes,fontSize=11.sp,color=muted);Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){TextButton(onClick={leadStatusTarget=lead}){Text("Update status")};TextButton(onClick={deleteLeadTarget=lead}){Text("Delete",color=Color(0xFFD45B68))}}}}
  }
  }
  "Reports"->{item{Tile("Performance reports","Reports and Excel export will be connected after attendance and call outcome tracking are implemented.",Icons.Default.Assessment){}}}
@@ -113,6 +113,9 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->change(users.map{if(it.id==selected!!.id)it.copy(permissions=perms)else it});selected=null;notice="Team Lead permissions saved on this device."}
  if(resetTarget!=null)ResetPasswordDialog(resetTarget!!,{resetTarget=null}){pw->change(users.map{if(it.id==resetTarget!!.id)it.copy(pass=hash(pw))else it});resetTarget=null;notice="Password reset on this device. Share the new password securely."}
  if(removeTarget!=null)AlertDialog(onDismissRequest={removeTarget=null},title={Text("Remove account?")},text={Text("This will remove ${removeTarget!!.name} from this device. They will no longer be able to log in here.")},confirmButton={TextButton(onClick={change(users.filterNot{it.id==removeTarget!!.id});removeTarget=null;notice="Account removed from this device."}){Text("Remove",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={removeTarget=null}){Text("Cancel")}})
+ if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status->leads=leads.map{if(it.id==leadStatusTarget!!.id)it.copy(status=status)else it};saveLeads(c,leads);leadStatusTarget=null;notice="Lead status updated."}
+ if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This will permanently remove "+deleteLeadTarget!!.name+" from this device.")},confirmButton={TextButton(onClick={leads=leads.filterNot{it.id==deleteLeadTarget!!.id};saveLeads(c,leads);deleteLeadTarget=null;notice="Lead deleted."}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
+
  if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
 }
 @Composable private fun ProjectDialog(close:()->Unit,create:(String,String)->Unit){
@@ -296,4 +299,30 @@ private fun ImportLeadsDialog(projects:List<Project>,close:()->Unit,import:(List
 private fun DistributeLeadsDialog(projects:List<Project>,close:()->Unit,distribute:(String)->Unit){
  var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")};var expanded by remember{mutableStateOf(false)}
  AlertDialog(onDismissRequest=close,title={Text("Distribute leads")},text={Column{Text("Unassigned leads will be distributed as evenly as possible among active callers assigned to this project.",fontSize=12.sp,color=muted);Spacer(Modifier.height(10.dp));Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}}}},confirmButton={Button(enabled=project.isNotBlank(),onClick={distribute(project)}){Text("Distribute")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+@Composable
+private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String)->Unit){
+    val statuses=listOf("New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")
+    var chosen by remember{mutableStateOf(lead.status)}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Update lead status")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink)
+                statuses.forEach{status->
+                    Row(
+                        modifier=Modifier.fillMaxWidth().clickable{chosen=status}.padding(vertical=4.dp),
+                        verticalAlignment=Alignment.CenterVertically
+                    ){
+                        RadioButton(selected=chosen==status,onClick={chosen=status})
+                        Text(status,fontSize=14.sp,color=ink)
+                    }
+                }
+            }
+        },
+        confirmButton={Button(onClick={save(chosen)}){Text("Save status")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
 }
