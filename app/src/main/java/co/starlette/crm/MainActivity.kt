@@ -122,24 +122,143 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
 @Composable private fun ResetPasswordDialog(user:User,close:()->Unit,save:(String)->Unit){var pw by remember{mutableStateOf("")};AlertDialog(onDismissRequest=close,title={Text("Reset password • "+user.name)},text={OutlinedTextField(pw,{pw=it},label={Text("New password (8+ characters)")},singleLine=true,visualTransformation=PasswordVisualTransformation())},confirmButton={Button(enabled=pw.length>=8,onClick={save(pw)}){Text("Update password")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})}
 
 
-@Composable private fun AssignProjectDialog(project:Project,users:List<User>,close:()->Unit,save:(String)->Unit){
- val leads=users.filter{it.role=="Team Lead"&&it.active}
- var chosen by remember{mutableStateOf(project.leadId)}
- var expanded by remember{mutableStateOf(false)}
- AlertDialog(onDismissRequest=close,title={Text("Assign project • "+project.name)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Select the Team Lead responsible for this project.",fontSize=12.sp,color=muted);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(leads.firstOrNull{it.id==chosen}?.name?: "Select Team Lead")};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){leads.forEach{lead->DropdownMenuItem(text={Text(lead.name+" • "+lead.id)},onClick={chosen=lead.id;expanded=false)}}}};if(leads.isEmpty())Text("Create an active Team Lead account first.",color=Color.Red,fontSize=12.sp)}},confirmButton={Button(enabled=chosen.isNotBlank()&&leads.any{it.id==chosen},onClick={save(chosen)}){Text("Save assignment")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+@Composable
+private fun AssignProjectDialog(
+    project: Project,
+    users: List<User>,
+    close: () -> Unit,
+    save: (String) -> Unit
+) {
+    val leads = users.filter { it.role == "Team Lead" && it.active }
+    var chosen by remember { mutableStateOf(project.leadId) }
+    var expanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Assign project • " + project.name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Select the Team Lead responsible for this project.", fontSize = 12.sp, color = muted)
+                Box {
+                    OutlinedButton(
+                        onClick = { expanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val currentName = leads.firstOrNull { it.id == chosen }?.name ?: "Select Team Lead"
+                        Text(currentName)
+                    }
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        leads.forEach { lead ->
+                            DropdownMenuItem(
+                                text = { Text(lead.name + " • " + lead.id) },
+                                onClick = {
+                                    chosen = lead.id
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (leads.isEmpty()) {
+                    Text("Create an active Team Lead account first.", color = Color.Red, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = chosen.isNotBlank() && leads.any { it.id == chosen },
+                onClick = { save(chosen) }
+            ) { Text("Save assignment") }
+        },
+        dismissButton = {
+            TextButton(onClick = close) { Text("Cancel") }
+        }
+    )
 }
-@Composable private fun AssignCallerDialog(user:User,users:List<User>,projects:List<Project>,current:Assignment?,close:()->Unit,save:(Assignment)->Unit){
- val leads=users.filter{it.role=="Team Lead"&&it.active}
- var leadId by remember{mutableStateOf(current?.leadId?: "")}
- var projectName by remember{mutableStateOf(current?.projectName?: "")}
- var leadExpanded by remember{mutableStateOf(false)}
- var projectExpanded by remember{mutableStateOf(false)}
- val available=projects.filter{it.leadId==leadId}
- LaunchedEffect(leadId){if(available.none{it.name==projectName})projectName=""}
- AlertDialog(onDismissRequest=close,title={Text("Assign caller • "+user.name)},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
- Text("Choose the Team Lead and one of their assigned projects.",fontSize=12.sp,color=muted)
- Box{OutlinedButton(onClick={leadExpanded=true},modifier=Modifier.fillMaxWidth()){Text(leads.firstOrNull{it.id==leadId}?.name?: "Select Team Lead")};DropdownMenu(expanded=leadExpanded,onDismissRequest={leadExpanded=false}){leads.forEach{lead->DropdownMenuItem(text={Text(lead.name)},onClick={leadId=lead.id;leadExpanded=false})}}}
- Box{OutlinedButton(onClick={projectExpanded=true},enabled=available.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text(if(projectName.isBlank())"Select Project" else projectName)};DropdownMenu(expanded=projectExpanded,onDismissRequest={projectExpanded=false}){available.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={projectName=p.name;projectExpanded=false})}}}
- if(leads.isEmpty())Text("Create an active Team Lead first.",color=Color.Red,fontSize=12.sp) else if(leadId.isNotBlank()&&available.isEmpty())Text("Assign a project to this Team Lead first.",color=muted,fontSize=12.sp)
- }},confirmButton={Button(enabled=leadId.isNotBlank()&&projectName.isNotBlank(),onClick={save(Assignment(user.id,leadId,projectName))}){Text("Save assignment")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+
+@Composable
+private fun AssignCallerDialog(
+    user: User,
+    users: List<User>,
+    projects: List<Project>,
+    current: Assignment?,
+    close: () -> Unit,
+    save: (Assignment) -> Unit
+) {
+    val leads = users.filter { it.role == "Team Lead" && it.active }
+    var leadId by remember { mutableStateOf(current?.leadId ?: "") }
+    var projectName by remember { mutableStateOf(current?.projectName ?: "") }
+    var leadExpanded by remember { mutableStateOf(false) }
+    var projectExpanded by remember { mutableStateOf(false) }
+    val availableProjects = projects.filter { it.leadId == leadId }
+
+    LaunchedEffect(leadId) {
+        if (availableProjects.none { it.name == projectName }) projectName = ""
+    }
+
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Assign caller • " + user.name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Choose the Team Lead and one of their assigned projects.", fontSize = 12.sp, color = muted)
+                Box {
+                    OutlinedButton(
+                        onClick = { leadExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(leads.firstOrNull { it.id == leadId }?.name ?: "Select Team Lead")
+                    }
+                    DropdownMenu(expanded = leadExpanded, onDismissRequest = { leadExpanded = false }) {
+                        leads.forEach { lead ->
+                            DropdownMenuItem(
+                                text = { Text(lead.name) },
+                                onClick = {
+                                    leadId = lead.id
+                                    leadExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { projectExpanded = true },
+                        enabled = availableProjects.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (projectName.isBlank()) "Select Project" else projectName)
+                    }
+                    DropdownMenu(expanded = projectExpanded, onDismissRequest = { projectExpanded = false }) {
+                        availableProjects.forEach { project ->
+                            DropdownMenuItem(
+                                text = { Text(project.name) },
+                                onClick = {
+                                    projectName = project.name
+                                    projectExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (leads.isEmpty()) {
+                    Text("Create an active Team Lead first.", color = Color.Red, fontSize = 12.sp)
+                } else if (leadId.isNotBlank() && availableProjects.isEmpty()) {
+                    Text("Assign a project to this Team Lead first.", color = muted, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = leadId.isNotBlank() && projectName.isNotBlank(),
+                onClick = { save(Assignment(user.id, leadId, projectName)) }
+            ) { Text("Save assignment") }
+        },
+        dismissButton = {
+            TextButton(onClick = close) { Text("Cancel") }
+        }
+    )
 }
