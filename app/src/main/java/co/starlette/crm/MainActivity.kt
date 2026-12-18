@@ -31,10 +31,13 @@ private val ink=Color(0xFF252344); private val muted=Color(0xFF85839B); private 
 data class User(val id:String,val name:String,val role:String,val pass:String,val active:Boolean=true,val permissions:Set<String> = emptySet())
 data class Project(val name:String,val client:String,val status:String="Active",val leadId:String="")
 data class Assignment(val userId:String,val leadId:String,val projectName:String)
+data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="")
 private fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"),o.optString("leadId",""))}}
 private fun saveProjects(c:Context,p:List<Project>){val a=JSONArray();p.forEach{a.put(JSONObject().put("name",it.name).put("client",it.client).put("status",it.status).put("leadId",it.leadId))};c.getSharedPreferences("crm",0).edit().putString("projects",a.toString()).apply()}
 private fun loadAssignments(c:Context):List<Assignment>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("assignments","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Assignment(o.getString("userId"),o.getString("leadId"),o.getString("projectName"))}}
 private fun saveAssignments(c:Context,a:List<Assignment>){val j=JSONArray();a.forEach{j.put(JSONObject().put("userId",it.userId).put("leadId",it.leadId).put("projectName",it.projectName))};c.getSharedPreferences("crm",0).edit().putString("assignments",j.toString()).apply()}
+private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"))}}
+private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
 private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true),run { val p=o.optJSONArray("permissions")?:JSONArray(); (0 until p.length()).map{p.getString(it)}.toSet() })}}
 private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active).put("permissions",JSONArray(it.permissions.toList())))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
@@ -60,8 +63,8 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
  var tab by remember{mutableStateOf("Dashboard")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)}
- var projects by remember{mutableStateOf(loadProjects(c))};var assignments by remember{mutableStateOf(loadAssignments(c))};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)}
- Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Reports").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
+ var projects by remember{mutableStateOf(loadProjects(c))};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)}
+ Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
  item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick=logout){Text("Logout")}}}
  item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
@@ -73,7 +76,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  item{Tile("Add Team Lead / Caller","Create login ID and password",Icons.Default.PersonAdd){add=true}}
  item{Tile("Manage Team & Permissions","Activate accounts and control Team Lead access",Icons.Default.Groups){tab="Team"}}
  item{Tile("Create Projects","Set up clients and campaigns",Icons.Default.FolderOpen){tab="Projects"}}
- item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
+ item{Tile("Lead Management","Add, import and distribute campaign leads",Icons.Default.ContactPhone){tab="Leads"}}\n item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
  }
  "Team"->{
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={add=true}){Text("+ Add")}}}
@@ -86,12 +89,24 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  if(projects.isEmpty())item{Text("No projects yet. Create your first client campaign.",color=muted)}
  items(projects){p->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(p.name,fontWeight=FontWeight.SemiBold,color=ink);Text(p.client+" • "+p.status,fontSize=12.sp,color=muted);val leadName=users.firstOrNull{it.id==p.leadId}?.name;Text(if(leadName==null)"No Team Lead assigned" else "Team Lead: "+leadName,fontSize=11.sp,color=violet)};TextButton(onClick={projectTarget=p}){Text("Assign lead")};TextButton(onClick={projects=projects.filterNot{it.name==p.name};saveProjects(c,projects);assignments=assignments.filterNot{it.projectName==p.name};saveAssignments(c,assignments)}){Text("Remove",color=Color(0xFFD45B68))}}}}
  }
+ "Leads"->{
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Lead Management",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));TextButton(onClick={showImport=true}){Text("Import CSV")};Button(onClick={showLead=true}){Text("+ Add")}}}
+ item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Total leads",leads.size.toString(),Modifier.weight(1f));Stat("Unassigned",leads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f));Stat("Assigned",leads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f))}}
+ item{Tile("Distribute leads","Automatically distribute project leads among its assigned active callers",Icons.Default.Send){distributeProject=true}}
+ if(leads.isEmpty())item{Text("No leads yet. Add a lead or import a CSV file.",color=muted)}
+ items(leads){lead->Surface(color=Color.White,shape=RoundedCornerShape(15.dp)){Column(Modifier.fillMaxWidth().padding(14.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink);Text(lead.phone.ifBlank{"No phone"}+" • "+lead.projectName,fontSize=11.sp,color=muted)};Text(lead.status,color=violet,fontSize=11.sp)};Text(if(lead.assignedTo.isBlank())"Unassigned" else "Caller: "+(users.firstOrNull{it.id==lead.assignedTo}?.name?:lead.assignedTo),fontSize=11.sp,color=violet);if(lead.notes.isNotBlank())Text(lead.notes,fontSize=11.sp,color=muted)}}
+ }
+ }
  "Reports"->{item{Tile("Performance reports","Reports and Excel export will be connected after attendance and call outcome tracking are implemented.",Icons.Default.Assessment){}}}
  }
  }
  }
  if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.equals(i,true)})notice="Login ID already exists." else{change(users+User(i,n,r,hash(p)));notice="Account created on this device. Share credentials securely.";add=false}}
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);showProject=false}}
+ if(showLead)LeadDialog(projects,{showLead=false}){name,phone,project,notes->leads=leads+CrmLead(System.currentTimeMillis().toString(),name,phone,project,notes);saveLeads(c,leads);showLead=false;notice="Lead added."}
+ if(showImport)ImportLeadsDialog(projects,{showImport=false}){imported->val existing=leads.map{it.phone+"|"+it.projectName}.toSet();val fresh=imported.filter{(it.phone+"|"+it.projectName) !in existing};leads=leads+fresh;saveLeads(c,leads);showImport=false;notice="${fresh.size} leads imported. Duplicate phone/project rows skipped."}
+ if(distributeProject)DistributeLeadsDialog(projects,{distributeProject=false}){projectName->val eligible=assignments.filter{it.projectName==projectName}.mapNotNull{a->users.firstOrNull{it.id==a.userId&&it.role=="Caller"&&it.active}}.distinctBy{it.id};val pending=leads.filter{it.projectName==projectName&&it.assignedTo.isBlank()};if(eligible.isEmpty())notice="No active callers are assigned to this project." else if(pending.isEmpty())notice="No unassigned leads in this project." else{val counts=eligible.associate{it.id to leads.count{l->l.projectName==projectName&&l.assignedTo==it.id}}.toMutableMap();var next=0;val updated=leads.map{l->if(l.projectName==projectName&&l.assignedTo.isBlank()){val target=eligible.sortedBy{counts[it.id]?:0}[next%eligible.size];counts[target.id]=(counts[target.id]?:0)+1;next++;l.copy(assignedTo=target.id)}else l};leads=updated;saveLeads(c,leads);notice="${pending.size} leads distributed among ${eligible.size} active callers."};distributeProject=false}
+
  if(projectTarget!=null)AssignProjectDialog(projectTarget!!,users,{projectTarget=null}){leadId->projects=projects.map{if(it.name==projectTarget!!.name)it.copy(leadId=leadId)else it};saveProjects(c,projects);projectTarget=null;notice="Project assigned to Team Lead."}
  if(callerTarget!=null)AssignCallerDialog(callerTarget!!,users,projects,assignments.firstOrNull{it.userId==callerTarget!!.id},{callerTarget=null}){a->assignments=assignments.filterNot{it.userId==a.userId}+a;saveAssignments(c,assignments);callerTarget=null;notice="Caller assigned to Team Lead and project."}
  if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->change(users.map{if(it.id==selected!!.id)it.copy(permissions=perms)else it});selected=null;notice="Team Lead permissions saved on this device."}
@@ -261,4 +276,23 @@ private fun AssignCallerDialog(
             TextButton(onClick = close) { Text("Cancel") }
         }
     )
+}
+
+
+@Composable
+private fun LeadDialog(projects:List<Project>,close:()->Unit,save:(String,String,String,String)->Unit){
+ var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")};var notes by remember{mutableStateOf("")};var expanded by remember{mutableStateOf(false)}
+ AlertDialog(onDismissRequest=close,title={Text("Add lead")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Lead name")},singleLine=true);OutlinedTextField(phone,{phone=it},label={Text("Phone number")},singleLine=true);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}};OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})}},confirmButton={Button(enabled=name.isNotBlank()&&phone.isNotBlank()&&project.isNotBlank(),onClick={save(name.trim(),phone.trim(),project,notes.trim())}){Text("Save lead")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+@Composable
+private fun ImportLeadsDialog(projects:List<Project>,close:()->Unit,import:(List<CrmLead>)->Unit){
+ var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")};var raw by remember{mutableStateOf("")};var expanded by remember{mutableStateOf(false)}
+ AlertDialog(onDismissRequest=close,title={Text("Import leads from CSV")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Paste rows in this format: Name,Phone,Notes. Select the project once for all rows. A header row is optional.",fontSize=12.sp,color=muted);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}};OutlinedTextField(raw,{raw=it},label={Text("CSV data")},modifier=Modifier.fillMaxWidth().height(180.dp),minLines=5)}},confirmButton={Button(enabled=raw.isNotBlank()&&project.isNotBlank(),onClick={val rows=raw.lines().mapNotNull{line->val parts=line.split(",",limit=3).map{it.trim().trim('"')};if(parts.size>=2&&parts[0].isNotBlank()&&parts[1].isNotBlank()&&!parts[0].equals("name",true))CrmLead(java.util.UUID.randomUUID().toString(),parts[0],parts[1],project,parts.getOrElse(2){""})else null};import(rows)}){Text("Import")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+@Composable
+private fun DistributeLeadsDialog(projects:List<Project>,close:()->Unit,distribute:(String)->Unit){
+ var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")};var expanded by remember{mutableStateOf(false)}
+ AlertDialog(onDismissRequest=close,title={Text("Distribute leads")},text={Column{Text("Unassigned leads will be distributed as evenly as possible among active callers assigned to this project.",fontSize=12.sp,color=muted);Spacer(Modifier.height(10.dp));Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}}}},confirmButton={Button(enabled=project.isNotBlank(),onClick={distribute(project)}){Text("Distribute")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
