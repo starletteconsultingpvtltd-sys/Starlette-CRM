@@ -28,10 +28,10 @@ import org.json.JSONObject
 import java.security.MessageDigest
 
 private val ink=Color(0xFF252344); private val muted=Color(0xFF85839B); private val violet=Color(0xFF7561E8); private val lavender=Color(0xFFEDE9FF); private val canvas=Color(0xFFF7F6FC)
-data class User(val id:String,val name:String,val role:String,val pass:String,val active:Boolean=true)
+data class User(val id:String,val name:String,val role:String,val pass:String,val active:Boolean=true,val permissions:Set<String> = emptySet())\ndata class Project(val name:String,val client:String,val status:String="Active")\nprivate fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"))}}\nprivate fun saveProjects(c:Context,p:List<Project>){val a=JSONArray();p.forEach{a.put(JSONObject().put("name",it.name).put("client",it.client).put("status",it.status))};c.getSharedPreferences("crm",0).edit().putString("projects",a.toString()).apply()}
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
-private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true))}}
-private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
+private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true),run { val p=o.optJSONArray("permissions")?:JSONArray(); (0 until p.length()).map{p.getString(it)}.toSet() })}}
+private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active).put("permissions",JSONArray(it.permissions.toList())))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
 
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=android.graphics.Color.rgb(247,246,252);window.navigationBarColor=android.graphics.Color.rgb(247,246,252);window.decorView.systemUiVisibility=0x2000 or 0x10;setContent{MaterialTheme(colorScheme=lightColorScheme(primary=violet,background=canvas,surface=Color.White,onSurface=ink)){App(this)}}}}
 @Composable private fun App(c:Context){
@@ -53,27 +53,50 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  }
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
- var tab by remember{mutableStateOf("Dashboard")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")}
+ var tab by remember{mutableStateOf("Dashboard")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)}
+ var projects by remember{mutableStateOf(loadProjects(c))};var showProject by remember{mutableStateOf(false)}
  Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Reports").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
  item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick=logout){Text("Logout")}}}
  item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
- if(tab=="Dashboard"){
- item{Surface(color=violet,shape=RoundedCornerShape(22.dp)){Column(Modifier.fillMaxWidth().padding(20.dp)){Text("SHINE LIKE THE STARS",color=Color.White.copy(.8f),fontSize=10.sp);Text("Your team. Your projects. Your control.",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)} }}
+ when(tab){
+ "Dashboard"->{
+ item{Surface(color=violet,shape=RoundedCornerShape(22.dp)){Column(Modifier.fillMaxWidth().padding(20.dp)){Text("SHINE LIKE THE STARS",color=Color.White.copy(.8f),fontSize=10.sp);Text("Your team. Your projects. Your control.",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)}}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team members",users.size.toString(),Modifier.weight(1f));Stat("Active accounts",users.count{it.active}.toString(),Modifier.weight(1f))}}
+ item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team Leads",users.count{it.role=="Team Lead"}.toString(),Modifier.weight(1f));Stat("Projects",projects.size.toString(),Modifier.weight(1f))}}
  item{Tile("Add Team Lead / Caller","Create login ID and password",Icons.Default.PersonAdd){add=true}}
- item{Tile("Manage Team","View and activate/deactivate accounts",Icons.Default.Groups){tab="Team"}}
- item{Tile("Projects","Client and campaign management",Icons.Default.FolderOpen){tab="Projects"}}
- item{Tile("Reports & Excel","Performance and export centre",Icons.Default.Assessment){tab="Reports"}}
- }else if(tab=="Team"){
+ item{Tile("Manage Team & Permissions","Activate accounts and control Team Lead access",Icons.Default.Groups){tab="Team"}}
+ item{Tile("Create Projects","Set up clients and campaigns",Icons.Default.FolderOpen){tab="Projects"}}
+ item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
+ }
+ "Team"->{
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={add=true}){Text("+ Add")}}}
- items(users){u->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(u.name,fontWeight=FontWeight.SemiBold,color=ink);Text(u.role+" • ID: "+u.id,fontSize=11.sp,color=muted)};Switch(checked=u.active,onCheckedChange={v->change(users.map{if(it.id==u.id)it.copy(active=v)else it})})}}}
- }else if(tab=="Projects"){item{Tile("Project setup","Coming next: clients, campaigns and lead allocation",Icons.Default.FolderOpen){}}}
- else{item{Tile("Performance reports","Coming after team and project workflows. Excel export will be included.",Icons.Default.Assessment){}}}
+ items(users){u->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(u.name,fontWeight=FontWeight.SemiBold,color=ink);Text(u.role+" • ID: "+u.id,fontSize=11.sp,color=muted)};Switch(checked=u.active,onCheckedChange={v->change(users.map{if(it.id==u.id)it.copy(active=v)else it})})}
+ if(u.role=="Team Lead"){TextButton(onClick={selected=u}){Text("Manage permissions")}}
+ }}}
+ }
+ "Projects"->{
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Projects & clients",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={showProject=true}){Text("+ New project")}}}
+ if(projects.isEmpty())item{Text("No projects yet. Create your first client campaign.",color=muted)}
+ items(projects){p->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(p.name,fontWeight=FontWeight.SemiBold,color=ink);Text(p.client+" • "+p.status,fontSize=12.sp,color=muted)};TextButton(onClick={projects=projects.filterNot{it.name==p.name};saveProjects(c,projects)}){Text("Remove",color=Color(0xFFD45B68))}}}}
+ }
+ "Reports"->{item{Tile("Performance reports","Reports and Excel export will be connected after attendance and call outcome tracking are implemented.",Icons.Default.Assessment){}}}
  }
  }
- if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.equals(i,true)})notice="Login ID already exists." else{change(users+User(i,n,r,hash(p)));notice="Account created. Share ID: "+i+" and the password securely.";add=false}}
- if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Account status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
+ }
+ if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.equals(i,true)})notice="Login ID already exists." else{change(users+User(i,n,r,hash(p)));notice="Account created on this device. Share credentials securely.";add=false}}
+ if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);showProject=false}}
+ if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->change(users.map{if(it.id==selected!!.id)it.copy(permissions=perms)else it});selected=null;notice="Team Lead permissions saved on this device."}
+ if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
+}
+@Composable private fun ProjectDialog(close:()->Unit,create:(String,String)->Unit){
+ var name by remember{mutableStateOf("")};var client by remember{mutableStateOf("")}
+ AlertDialog(onDismissRequest=close,title={Text("New project")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Project / campaign name")},singleLine=true);OutlinedTextField(client,{client=it},label={Text("Client name")},singleLine=true)}},confirmButton={Button(enabled=name.isNotBlank()&&client.isNotBlank(),onClick={create(name.trim(),client.trim())}){Text("Save project")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+private val permissionOptions=listOf("View team performance","Assign leads","Reassign leads","View follow-ups","Set caller targets","Export Excel reports","View project data")
+@Composable private fun PermissionDialog(user:User,close:()->Unit,save:(Set<String>)->Unit){
+ var selected by remember{mutableStateOf(user.permissions)}
+ AlertDialog(onDismissRequest=close,title={Text("Permissions • "+user.name)},text={Column{Text("Only enabled permissions will be available to this Team Lead.",fontSize=12.sp,color=muted);Spacer(Modifier.height(8.dp));permissionOptions.forEach{p->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=p in selected,onCheckedChange={v->selected=if(v)selected+p else selected-p});Text(p,fontSize=13.sp)}}}},confirmButton={Button(onClick={save(selected)}){Text("Save permissions")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 @Composable private fun AddDialog(close:()->Unit,create:(String,String,String,String)->Unit){
  var n by remember{mutableStateOf("")};var r by remember{mutableStateOf("Caller")};var i by remember{mutableStateOf("")};var p by remember{mutableStateOf("")}
