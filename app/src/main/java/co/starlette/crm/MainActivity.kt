@@ -1,13 +1,14 @@
 package co.starlette.crm
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -19,220 +20,68 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
 
-private val Ink = Color(0xFF252344)
-private val Muted = Color(0xFF85839B)
-private val Violet = Color(0xFF7561E8)
-private val Lavender = Color(0xFFEDE9FF)
-private val Canvas = Color(0xFFF7F6FC)
-private val Teal = Color(0xFF22A995)
-private val Coral = Color(0xFFFF8A78)
+private val ink=Color(0xFF252344); private val muted=Color(0xFF85839B); private val violet=Color(0xFF7561E8); private val lavender=Color(0xFFEDE9FF); private val canvas=Color(0xFFF7F6FC)
+data class User(val id:String,val name:String,val role:String,val pass:String,val active:Boolean=true)
+private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
+private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true))}}
+private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(247, 246, 252)
-        window.navigationBarColor = android.graphics.Color.rgb(247, 246, 252)
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContent { StarletteTheme { CRMApp() } }
-    }
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=android.graphics.Color.rgb(247,246,252);window.navigationBarColor=android.graphics.Color.rgb(247,246,252);window.decorView.systemUiVisibility=0x2000 or 0x10;setContent{MaterialTheme(colorScheme=lightColorScheme(primary=violet,background=canvas,surface=Color.White,onSurface=ink)){App(this)}}}}
+@Composable private fun App(c:Context){
+ var all by remember{mutableStateOf(load(c))};var logged by remember{mutableStateOf<User?>(null)};var err by remember{mutableStateOf("")}
+ if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);logged=u;err=""}}
+ else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
+ else if(logged!!.role=="Admin") Admin(c,logged!!,all,{all=it;save(c,it)},{logged=null})
+ else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Text("This panel will be developed after Admin Panel.",color=muted);Button(onClick={logged=null}){Text("Logout")}}
 }
-
-@Composable
-private fun StarletteTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Violet, onPrimary = Color.White,
-            secondary = Teal, background = Canvas, surface = Color.White,
-            onBackground = Ink, onSurface = Ink
-        ),
-        content = content
-    )
+@Composable private fun Auth(title:String,sub:String,button:String,setup:Boolean,error:String,submit:(String,String,String)->Unit){
+ var name by remember{mutableStateOf("")};var id by remember{mutableStateOf("")};var pw by remember{mutableStateOf("")}
+ Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center){
+ Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(violet,Color(0xFFAA8AF5)))),contentAlignment=Alignment.Center){Text("S",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold)};Spacer(Modifier.width(12.dp));Column{Text("STARLETTE",fontWeight=FontWeight.ExtraBold,fontSize=20.sp,color=ink);Text("CALL CENTER WORKSPACE",fontSize=9.sp,color=muted)}}
+ Spacer(Modifier.height(32.dp));Text(title,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(sub,color=muted,fontSize=13.sp)
+ if(setup){Spacer(Modifier.height(12.dp));OutlinedTextField(name,{name=it},label={Text("Admin name")},modifier=Modifier.fillMaxWidth(),singleLine=true)}
+ Spacer(Modifier.height(12.dp));OutlinedTextField(id,{id=it},label={Text("Login ID")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+ Spacer(Modifier.height(10.dp));OutlinedTextField(pw,{pw=it},label={Text("Password")},modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation())
+ if(error.isNotBlank())Text(error,color=Color.Red,fontSize=12.sp);Spacer(Modifier.height(18.dp));Button(onClick={submit(name,id,pw)},modifier=Modifier.fillMaxWidth().height(52.dp)){Text(button)}
+ }
 }
-
-@Composable
-private fun CRMApp() {
-    var selected by remember { mutableStateOf("Overview") }
-    var role by remember { mutableStateOf("Admin") }
-    val nav = if (role == "Caller") listOf("Overview", "My Leads", "Follow-ups", "Performance")
-              else if (role == "Team Lead") listOf("Overview", "My Team", "Lead Allocation", "Follow-ups", "Reports")
-              else listOf("Overview", "Team", "Projects", "Leads", "Monitoring", "Reports")
-    Scaffold(
-        containerColor = Canvas,
-        bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
-                nav.take(4).forEach { item ->
-                    NavigationBarItem(
-                        selected = selected == item,
-                        onClick = { selected = item },
-                        icon = {
-                            Icon(
-                                when (item) {
-                                    "Overview" -> Icons.Default.Dashboard
-                                    "My Leads", "Leads" -> Icons.Default.ContactPage
-                                    "Follow-ups" -> Icons.Default.Event
-                                    "Team", "My Team" -> Icons.Default.Groups
-                                    "Projects" -> Icons.Default.Workspaces
-                                    "Monitoring" -> Icons.Default.GraphicEq
-                                    else -> Icons.Default.Insights
-                                }, contentDescription = item
-                            )
-                        },
-                        label = { Text(item, fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Violet, selectedTextColor = Violet,
-                            indicatorColor = Lavender, unselectedIconColor = Muted
-                        )
-                    )
-                }
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
-                            .background(Brush.linearGradient(listOf(Violet, Color(0xFFAA8AF5)))),
-                        contentAlignment = Alignment.Center
-                    ) { Text("S", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold) }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("STARLETTE", color = Ink, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp, fontSize = 16.sp)
-                        Text("CALL CENTER WORKSPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
-                    }
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.NotificationsNone, null, tint = Ink)
-                    }
-                }
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Good day 👋", color = Muted, fontSize = 13.sp)
-                        Text("Your workspace", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    }
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        Surface(onClick = { expanded = true }, shape = RoundedCornerShape(14.dp), color = Lavender) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Person, null, tint = Violet, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(role, color = Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Icon(Icons.Default.ExpandMore, null, tint = Violet)
-                            }
-                        }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            listOf("Admin", "Team Lead", "Caller").forEach {
-                                DropdownMenuItem(text = { Text(it) }, onClick = { role = it; selected = "Overview"; expanded = false })
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF7160DE), Color(0xFF9C79E9))))
-                        .padding(20.dp)
-                ) {
-                    Column {
-                        Text("SHINE LIKE THE STARS", color = Color.White.copy(alpha = .78f), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Every conversation
-creates an opportunity.", color = Color.White, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(15.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Today's activity", color = Color.White.copy(alpha = .85f), fontSize = 12.sp)
-                            Spacer(Modifier.weight(1f))
-                            Icon(Icons.Default.TrendingUp, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-            item { SectionTitle("Performance snapshot", "Today") }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MetricCard("Total calls", "248", "+12.8%", Icons.Default.Call, Violet, Modifier.weight(1f))
-                        MetricCard("Connected", "86", "34.7% rate", Icons.Default.CheckCircle, Teal, Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MetricCard("Follow-ups", "32", "12 pending", Icons.Default.EventAvailable, Color(0xFFEC9A42), Modifier.weight(1f))
-                        MetricCard("Active callers", "08", "Live now", Icons.Default.Groups, Coral, Modifier.weight(1f))
-                    }
-                }
-            }
-            item { SectionTitle("Quick actions", "Manage") }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickAction(Icons.Default.PersonAddAlt1, "Add team member", "Invite a caller or team lead", Violet)
-                    QuickAction(Icons.Default.FolderOpen, "Open projects", "Manage campaigns and lead lists", Teal)
-                    QuickAction(Icons.Default.FileDownload, "Export performance", "Download Excel report", Color(0xFFEC9A42))
-                }
-            }
-            item {
-                Surface(color = Color.White, shape = RoundedCornerShape(20.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Shield, null, tint = Violet)
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Your workspace is ready to grow", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 13.sp)
-                            Text("Role-based access • Project-wise workflow", color = Muted, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            item { Text("STARLETTE CRM  •  V1.0", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        }
-    }
+@Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
+ var tab by remember{mutableStateOf("Dashboard")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")}
+ Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Reports").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
+ LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+ item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick=logout){Text("Logout")}}}
+ item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
+ if(tab=="Dashboard"){
+ item{Surface(color=violet,shape=RoundedCornerShape(22.dp)){Column(Modifier.fillMaxWidth().padding(20.dp)){Text("SHINE LIKE THE STARS",color=Color.White.copy(.8f),fontSize=10.sp);Text("Your team. Your projects. Your control.",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)} }}
+ item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team members",users.size.toString(),Modifier.weight(1f));Stat("Active accounts",users.count{it.active}.toString(),Modifier.weight(1f))}}
+ item{Tile("Add Team Lead / Caller","Create login ID and password",Icons.Default.PersonAdd){add=true}}
+ item{Tile("Manage Team","View and activate/deactivate accounts",Icons.Default.Groups){tab="Team"}}
+ item{Tile("Projects","Client and campaign management",Icons.Default.FolderOpen){tab="Projects"}}
+ item{Tile("Reports & Excel","Performance and export centre",Icons.Default.Assessment){tab="Reports"}}
+ }else if(tab=="Team"){
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={add=true}){Text("+ Add")}}}
+ items(users){u->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(u.name,fontWeight=FontWeight.SemiBold,color=ink);Text(u.role+" • ID: "+u.id,fontSize=11.sp,color=muted)};Switch(checked=u.active,onCheckedChange={v->change(users.map{if(it.id==u.id)it.copy(active=v)else it})})}}}
+ }else if(tab=="Projects"){item{Tile("Project setup","Coming next: clients, campaigns and lead allocation",Icons.Default.FolderOpen){}}}
+ else{item{Tile("Performance reports","Coming after team and project workflows. Excel export will be included.",Icons.Default.Assessment){}}}
+ }
+ }
+ if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.equals(i,true)})notice="Login ID already exists." else{change(users+User(i,n,r,hash(p)));notice="Account created. Share ID: "+i+" and the password securely.";add=false}}
+ if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Account status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
 }
-
-@Composable
-private fun SectionTitle(title: String, action: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Text(action, color = Violet, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    }
+@Composable private fun AddDialog(close:()->Unit,create:(String,String,String,String)->Unit){
+ var n by remember{mutableStateOf("")};var r by remember{mutableStateOf("Caller")};var i by remember{mutableStateOf("")};var p by remember{mutableStateOf("")}
+ AlertDialog(onDismissRequest=close,title={Text("Create account")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+ OutlinedTextField(n,{n=it},label={Text("Full name")},singleLine=true)
+ Row{FilterChip(r=="Team Lead",{r="Team Lead"},label={Text("Team Lead")});Spacer(Modifier.width(8.dp));FilterChip(r=="Caller",{r="Caller"},label={Text("Caller")})}
+ OutlinedTextField(i,{i=it},label={Text("Login ID")},singleLine=true);OutlinedTextField(p,{p=it},label={Text("Temporary password (8+ chars)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+ }},confirmButton={Button(onClick={if(n.isNotBlank()&&i.isNotBlank()&&p.length>=8)create(n.trim(),r,i.trim(),p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
-
-@Composable
-private fun MetricCard(label: String, value: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, color = Color.White, shape = RoundedCornerShape(20.dp), shadowElevation = 1.dp) {
-        Column(Modifier.padding(15.dp)) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(tint.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.height(13.dp))
-            Text(value, color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text(label, color = Muted, fontSize = 11.sp)
-            Spacer(Modifier.height(7.dp))
-            Text(detail, color = tint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, tint: Color) {
-    Surface(color = Color.White, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().clickable { }, shadowElevation = 1.dp) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = tint)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(subtitle, color = Muted, fontSize = 10.sp)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = Muted)
-        }
-    }
-}
+@Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
+@Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
