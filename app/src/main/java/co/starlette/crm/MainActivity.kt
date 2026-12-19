@@ -133,6 +133,24 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
     } catch (_:Exception) { false }
 }
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
+private fun loginLockoutRemaining(c:Context):Long {
+    val until=c.getSharedPreferences("auth_security",0).getLong("lockout_until",0L)
+    return (until-System.currentTimeMillis()).coerceAtLeast(0L)
+}
+private fun registerFailedLogin(c:Context):Int {
+    val prefs=c.getSharedPreferences("auth_security",0)
+    val attempts=prefs.getInt("failed_attempts",0)+1
+    return if(attempts>=5) {
+        prefs.edit().putInt("failed_attempts",0).putLong("lockout_until",System.currentTimeMillis()+60_000L).apply()
+        60
+    } else {
+        prefs.edit().putInt("failed_attempts",attempts).apply()
+        5-attempts
+    }
+}
+private fun clearLoginFailures(c:Context) {
+    c.getSharedPreferences("auth_security",0).edit().remove("failed_attempts").remove("lockout_until").apply()
+}
 private fun isCallbackOverdue(value:String):Boolean {
     val format=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ROOT).apply { isLenient=false }
     return try { val parsed=format.parse(value); parsed!=null && parsed.time<System.currentTimeMillis() } catch (_:Exception) { false }
@@ -273,7 +291,21 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 @Composable private fun App(c:Context){
  var all by remember{mutableStateOf(load(c))};var logged by remember{mutableStateOf<User?>(null)};var err by remember{mutableStateOf("")}
  if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);logged=u;err=""}}
- else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
+ else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->
+    val remaining=loginLockoutRemaining(c)
+    if(remaining>0L) err="Too many failed attempts. Try again in "+((remaining+999L)/1000L)+" seconds."
+    else {
+        val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active}
+        if(u==null) {
+            val attemptsLeft=registerFailedLogin(c)
+            err=if(attemptsLeft==60) "5 failed attempts. Login is locked for 60 seconds." else "Invalid ID/password or inactive account. "+attemptsLeft+" attempts remaining before temporary lockout."
+        } else {
+            clearLoginFailures(c)
+            logged=u
+            err=""
+        }
+    }
+}
  else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
