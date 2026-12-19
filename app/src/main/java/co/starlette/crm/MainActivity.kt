@@ -1372,6 +1372,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
    }
   }
  }
+ }
 
  "Team"->{
  val filteredTeamUsers=users.filter{u->val q=teamSearch.trim();(q.isBlank()||u.name.contains(q,true)||u.id.contains(q,true)||u.role.contains(q,true))&&(teamRoleFilter=="All roles"||u.role==teamRoleFilter)&&(teamStatusFilter=="All accounts"||(teamStatusFilter=="Active"&&u.active)||(teamStatusFilter=="Inactive"&&!u.active))}
