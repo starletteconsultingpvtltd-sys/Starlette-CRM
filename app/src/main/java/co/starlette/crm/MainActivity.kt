@@ -1289,7 +1289,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(violet,Color(0xFFAA8AF5)))),contentAlignment=Alignment.Center){Text("S",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold)};Spacer(Modifier.width(12.dp));Column{Text("STARLETTE",fontWeight=FontWeight.ExtraBold,fontSize=20.sp,color=ink);Text("CALL CENTER WORKSPACE",fontSize=9.sp,color=muted)}}
  Spacer(Modifier.height(32.dp));Text(title,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(sub,color=muted,fontSize=13.sp)
  if(setup){Spacer(Modifier.height(12.dp));OutlinedTextField(name,{name=it},label={Text("Admin name")},modifier=Modifier.fillMaxWidth(),singleLine=true)}
- Spacer(Modifier.height(12.dp));OutlinedTextField(id,{id=it},label={Text("Login ID")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+ Spacer(Modifier.height(12.dp));OutlinedTextField(id,{id=it},label={Text("Email address")},modifier=Modifier.fillMaxWidth(),singleLine=true)
  Spacer(Modifier.height(10.dp));OutlinedTextField(pw,{pw=it},label={Text("Password")},modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation())
  if(error.isNotBlank())Text(error,color=Color.Red,fontSize=12.sp);Spacer(Modifier.height(18.dp));Button(onClick={submit(name,id,pw)},modifier=Modifier.fillMaxWidth().height(52.dp)){Text(button)}
  }
