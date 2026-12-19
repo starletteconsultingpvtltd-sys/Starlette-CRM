@@ -724,6 +724,65 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 }
             }
             item{
+                val targetRows=team.map{caller->
+                    val callerLeads=leads.filter{it.assignedTo==caller.id}
+                    val achieved=currentMonthConversions(callerLeads)
+                    val target=caller.target
+                    val progress=if(target>0) achieved*100/target else 0
+                    val remaining=(target-achieved).coerceAtLeast(0)
+                    val status=if(target<=0) "Not set" else if(achieved>=target) "Achieved" else {
+                        val day=java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
+                        val days=java.util.Calendar.getInstance().getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+                        val expected=target*day/days
+                        if(achieved>=expected) "On track" else "Behind pace"
+                    }
+                    listOf(caller,achieved,target,remaining,progress,status)
+                }
+                val targetSetRows=targetRows.filter{it[2] as Int>0}
+                val totalTarget=targetSetRows.sumOf{it[2] as Int}
+                val totalAchieved=targetSetRows.sumOf{it[1] as Int}
+                val totalRemaining=targetSetRows.sumOf{it[3] as Int}
+                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text("Monthly Target Control Center",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)
+                    Text("Live team target pace, monthly conversions and the gap to target.",fontSize=11.sp,color=muted)
+                    Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                        Stat("Target",totalTarget.toString(),Modifier.weight(1f))
+                        Stat("Achieved",totalAchieved.toString(),Modifier.weight(1f))
+                        Stat("Remaining",totalRemaining.toString(),Modifier.weight(1f))
+                    }
+                    Text("${targetSetRows.size} of ${team.size} active callers have a monthly target set.",fontSize=11.sp,color=muted)
+                    targetRows.sortedWith(compareByDescending<List<Any>>{it[1] as Int}.thenBy{(it[0] as User).name}).forEach{row->
+                        val caller=row[0] as User
+                        val achieved=row[1] as Int
+                        val target=row[2] as Int
+                        val remaining=row[3] as Int
+                        val progress=row[4] as Int
+                        val status=row[5] as String
+                        Surface(color=Color.White,shape=RoundedCornerShape(12.dp)){
+                            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Text(caller.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=ink,fontSize=13.sp)
+                                    Text(status,fontSize=10.sp,fontWeight=FontWeight.Bold,color=when(status){"Achieved"->Color(0xFF26845B);"Behind pace"->Color(0xFFD08A35);else->violet})
+                                }
+                                if(target>0){
+                                    Text("$achieved / $target conversions • $progress% • $remaining remaining",fontSize=11.sp,color=muted)
+                                    LinearProgressIndicator(progress={ (progress.coerceAtMost(100)/100f) },modifier=Modifier.fillMaxWidth(),color=violet,trackColor=lavender)
+                                }else Text("Monthly target not set",fontSize=11.sp,color=muted)
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick={
+                        val header="Caller,Login ID,Active,Monthly Target,Conversions This Month,Remaining,Achievement %,Target Status"
+                        val rows=targetRows.map{row->val caller=row[0] as User;listOf(caller.name,caller.id,caller.active,row[2],row[1],row[3],row[4],row[5]).joinToString(","){csvCell(it.toString())}}
+                        val csv=(listOf(header)+rows).joinToString("\\n")
+                        val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Monthly Target Tracker");putExtra(Intent.EXTRA_TEXT,csv)}
+                        c.startActivity(Intent.createChooser(send,"Share monthly target report"))
+                    },modifier=Modifier.fillMaxWidth(),enabled=targetRows.isNotEmpty()){
+                        Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(7.dp));Text("Export Monthly Target Tracker CSV")
+                    }
+                }
+            }
+            item{
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
                     Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(searchedCallbacks.size.toString(),Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
