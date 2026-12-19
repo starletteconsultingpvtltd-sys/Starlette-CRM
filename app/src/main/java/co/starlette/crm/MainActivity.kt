@@ -352,6 +352,12 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 }
             }
             Text("Showing "+visibleCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+            if(visibleCallbacks.isNotEmpty())OutlinedButton(onClick={
+                val rows=visibleCallbacks.map{lead->listOf(lead.name,lead.phone,lead.projectName,lead.callbackAt,lead.status,lead.notes).joinToString(","){csvCell(it)}}
+                val csv=(listOf("Lead Name,Phone,Project,Callback At,Status,Notes")+rows).joinToString("\\n")
+                val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM My Callback Schedule");putExtra(Intent.EXTRA_TEXT,csv)}
+                c.startActivity(Intent.createChooser(send,"Export callback schedule CSV"))
+            },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Callback Schedule CSV")}
         }
         if(visibleCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No callbacks scheduled. Schedule a callback from any lead's status." else "No callbacks match your search or date filter.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
         items(visibleCallbacks,key={it.id}){callback->
