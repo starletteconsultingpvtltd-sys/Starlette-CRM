@@ -36,6 +36,33 @@ data class Assignment(val userId:String,val leadId:String,val projectName:String
 data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="",val callbackAt:String="",val convertedAt:String="")
 data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String)
 data class AuditEntry(val id:String,val action:String,val createdAt:String)
+data class AttendanceEntry(val userId:String,val name:String,val role:String,val date:String,val checkIn:Long,val checkOut:Long=0L,val breakStart:Long=0L,val breakMs:Long=0L)
+private fun attendanceDate():String=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
+private fun loadAttendance(c:Context):List<AttendanceEntry>{
+    val a=JSONArray(c.getSharedPreferences("crm",0).getString("attendance","[]"))
+    return (0 until a.length()).map{val o=a.getJSONObject(it);AttendanceEntry(o.getString("userId"),o.getString("name"),o.getString("role"),o.getString("date"),o.optLong("checkIn"),o.optLong("checkOut"),o.optLong("breakStart"),o.optLong("breakMs"))}
+}
+private fun saveAttendance(c:Context,rows:List<AttendanceEntry>){
+    val a=JSONArray();rows.takeLast(1500).forEach{a.put(JSONObject().put("userId",it.userId).put("name",it.name).put("role",it.role).put("date",it.date).put("checkIn",it.checkIn).put("checkOut",it.checkOut).put("breakStart",it.breakStart).put("breakMs",it.breakMs))}
+    c.getSharedPreferences("crm",0).edit().putString("attendance",a.toString()).apply()
+}
+private fun attendanceAction(c:Context,u:User,action:String){
+    val rows=loadAttendance(c).toMutableList();val today=attendanceDate();val now=System.currentTimeMillis()
+    val index=rows.indexOfLast{it.userId==u.id&&it.date==today}
+    if(action=="checkin"&&index<0)rows.add(AttendanceEntry(u.id,u.name,u.role,today,now))
+    else if(index>=0){
+        val old=rows[index]
+        rows[index]=when(action){
+            "checkout"->old.copy(checkOut=now,breakMs=old.breakMs+(if(old.breakStart>0L)now-old.breakStart else 0L),breakStart=0L)
+            "break_start"->if(old.checkOut==0L&&old.breakStart==0L)old.copy(breakStart=now)else old
+            "break_end"->if(old.breakStart>0L)old.copy(breakMs=old.breakMs+(now-old.breakStart),breakStart=0L)else old
+            else->old
+        }
+    }
+    saveAttendance(c,rows)
+}
+private fun attendanceClock(value:Long):String=if(value<=0L)"—" else java.text.SimpleDateFormat("hh:mm a",java.util.Locale.getDefault()).format(java.util.Date(value))
+private fun attendanceDuration(ms:Long):String{val mins=(ms.coerceAtLeast(0L)/60000L);return "${mins/60}h ${mins%60}m"}
 private fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"),o.optString("leadId",""))}}
 private fun saveProjects(c:Context,p:List<Project>){val a=JSONArray();p.forEach{a.put(JSONObject().put("name",it.name).put("client",it.client).put("status",it.status).put("leadId",it.leadId))};c.getSharedPreferences("crm",0).edit().putString("projects",a.toString()).apply()}
 private fun loadAssignments(c:Context):List<Assignment>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("assignments","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Assignment(o.getString("userId"),o.getString("leadId"),o.getString("projectName"))}}
@@ -290,7 +317,7 @@ private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONO
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=android.graphics.Color.rgb(247,246,252);window.navigationBarColor=android.graphics.Color.rgb(247,246,252);window.decorView.systemUiVisibility=0x2000 or 0x10;setContent{MaterialTheme(colorScheme=lightColorScheme(primary=violet,background=canvas,surface=Color.White,onSurface=ink)){App(this)}}}}
 @Composable private fun App(c:Context){
  var all by remember{mutableStateOf(load(c))};var logged by remember{mutableStateOf<User?>(null)};var err by remember{mutableStateOf("")}
- if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);logged=u;err=""}}
+ if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);attendanceAction(c,u,"checkin");logged=u;err=""}}
  else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->
     val remaining=loginLockoutRemaining(c)
     if(remaining>0L) err="Too many failed attempts. Try again in "+((remaining+999L)/1000L)+" seconds."
@@ -301,12 +328,13 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
             err=if(attemptsLeft==60) "5 failed attempts. Login is locked for 60 seconds." else "Invalid ID/password or inactive account. "+attemptsLeft+" attempts remaining before temporary lockout."
         } else {
             clearLoginFailures(c)
+            attendanceAction(c,u,"checkin")
             logged=u
             err=""
         }
     }
 }
- else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
+ else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{attendanceAction(c,logged!!,"checkout");logged=null})
  else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Button(onClick={logged=null}){Text("Logout")}}
@@ -370,6 +398,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
         }
+        item{AttendanceCard(c,me)}
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Assigned leads",leads.size.toString(),Modifier.weight(1f))
@@ -709,6 +738,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned projects and team overview",fontSize=12.sp,color=muted)
         }
+        item{AttendanceCard(c,me)}
         if(canViewProjectData){
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1184,6 +1214,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
  item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick={showBackup=true}){Text("Backup")};TextButton(onClick={showSecurity=true}){Text("Security")};TextButton(onClick=logout){Text("Logout")}}}
  item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
+  item{AttendanceOverview(c,users)}
  when(tab){
  "Dashboard"->{
  item{Surface(color=violet,shape=RoundedCornerShape(22.dp)){Column(Modifier.fillMaxWidth().padding(20.dp)){Text("SHINE LIKE THE STARS",color=Color.White.copy(.8f),fontSize=10.sp);Text("Your team. Your projects. Your control.",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)}}}
@@ -1831,6 +1862,49 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
  if(p.isNotEmpty()&&p.length<8)Text("Password must be at least 8 characters.",color=Color(0xFFD45B68),fontSize=12.sp)
  if(confirm.isNotEmpty()&&p!=confirm)Text("Passwords do not match.",color=Color(0xFFD45B68),fontSize=12.sp)
  }},confirmButton={Button(enabled=ready,onClick={create(n.trim(),r,cleanId,p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+@Composable
+private fun AttendanceCard(c:Context,me:User){
+    var refresh by remember{mutableIntStateOf(0)}
+    val row=remember(refresh){loadAttendance(c).lastOrNull{it.userId==me.id&&it.date==attendanceDate()}}
+    val checkedIn=row!=null&&row.checkOut==0L
+    val onBreak=row?.breakStart?.let{it>0L}?:false
+    val now=System.currentTimeMillis()
+    val worked=if(row==null)0L else ((if(row.checkOut>0L)row.checkOut else now)-row.checkIn-row.breakMs-(if(onBreak)now-row.breakStart else 0L)).coerceAtLeast(0L)
+    Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){Text("My Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));Text(if(row==null)"Not checked in" else if(row.checkOut>0L)"Checked out" else if(onBreak)"On break" else "Working",fontSize=11.sp,fontWeight=FontWeight.Bold,color=violet)}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Check-in",attendanceClock(row?.checkIn?:0L),Modifier.weight(1f));Stat("Working",attendanceDuration(worked),Modifier.weight(1f));Stat("Break",attendanceDuration((row?.breakMs?:0L)+(if(onBreak)now-(row?.breakStart?:now) else 0L)),Modifier.weight(1f))}
+            if(row==null) Button(onClick={attendanceAction(c,me,"checkin");refresh++},modifier=Modifier.fillMaxWidth()){Text("Check in")}
+            else if(row.checkOut==0L){
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
+                    OutlinedButton(onClick={attendanceAction(c,me,if(onBreak)"break_end" else "break_start");refresh++},modifier=Modifier.weight(1f)){Text(if(onBreak)"End Break" else "Start Break")}
+                    Button(onClick={attendanceAction(c,me,"checkout");refresh++},modifier=Modifier.weight(1f)){Text("Check out")}
+                }
+            }else Text("Today's attendance is complete.",fontSize=12.sp,color=muted)
+        }
+    }
+}
+@Composable
+private fun AttendanceOverview(c:Context,users:List<User>){
+    var refresh by remember{mutableIntStateOf(0)}
+    val today=remember(refresh){loadAttendance(c).filter{it.date==attendanceDate()}.sortedByDescending{it.checkIn}}
+    Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){Text("Today's Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")}}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Checked in",today.count{it.checkOut==0L}.toString(),Modifier.weight(1f));Stat("On break",today.count{it.breakStart>0L}.toString(),Modifier.weight(1f));Stat("Completed",today.count{it.checkOut>0L}.toString(),Modifier.weight(1f))}
+            if(today.isEmpty())Text("No attendance recorded yet today.",fontSize=12.sp,color=muted)
+            today.forEach{entry->
+                val status=when{entry.checkOut>0L->"Checked out";entry.breakStart>0L->"On break";else->"Working"}
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){Text(entry.name,fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp);Text(entry.role+" • "+attendanceClock(entry.checkIn)+" to "+attendanceClock(entry.checkOut),fontSize=10.sp,color=muted)}
+                    Text(status,fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
+                }
+                Divider(color=lavender)
+            }
+            Text("Attendance is stored locally on this device. Staff should check in/out on the same device for Admin visibility.",fontSize=10.sp,color=muted)
+        }
+    }
 }
 @Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
 @Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
