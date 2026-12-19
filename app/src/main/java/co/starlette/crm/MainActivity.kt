@@ -546,7 +546,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Text("Showing "+visibleCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
             if(visibleCallbacks.isNotEmpty())OutlinedButton(onClick={
                 val rows=visibleCallbacks.map{lead->listOf(lead.name,lead.phone,lead.projectName,lead.callbackAt,lead.status,lead.notes).joinToString(","){csvCell(it)}}
-                val csv=(listOf("Lead Name,Phone,Project,Callback At,Status,Notes")+rows).joinToString("\\n")
+                val csv=(listOf("Lead Name,Phone,Project,Callback At,Status,Notes")+rows).joinToString("\n")
                 val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM My Callback Schedule");putExtra(Intent.EXTRA_TEXT,csv)}
                 c.startActivity(Intent.createChooser(send,"Export callback schedule CSV"))
             },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Callback Schedule CSV")}
@@ -1003,7 +1003,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     OutlinedButton(onClick={
                         val header="Caller,Login ID,Active,Monthly Target,Conversions This Month,Remaining,Achievement %,Target Status"
                         val rows=targetRows.map{row->val caller=row[0] as User;listOf(caller.name,caller.id,caller.active,row[2],row[1],row[3],row[4],row[5]).joinToString(","){csvCell(it.toString())}}
-                        val csv=(listOf(header)+rows).joinToString("\\n")
+                        val csv=(listOf(header)+rows).joinToString("\n")
                         val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Monthly Target Tracker");putExtra(Intent.EXTRA_TEXT,csv)}
                         c.startActivity(Intent.createChooser(send,"Share monthly target report"))
                     },modifier=Modifier.fillMaxWidth(),enabled=targetRows.isNotEmpty()){
@@ -1375,11 +1375,11 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
    Column(Modifier.weight(1f)){Text("Team Performance Overview",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink);Text("Team-wise workload and conversion comparison",fontSize=11.sp,color=muted)}
    TextButton(onClick={
     val csv=buildString{
-     append("Team,Team Lead,Project,Active Callers,Assigned Leads,Connected or Interested,Converted,Conversion Rate\\n")
+     append("Team,Team Lead,Project,Active Callers,Assigned Leads,Connected or Interested,Converted,Conversion Rate\n")
      teamRows.forEach{row->
       val team=row[0] as Team
       val leader=users.firstOrNull{it.id==team.leadId}?.name?:team.leadId
-      append(listOf(team.name,leader,team.projectName,row[1].toString(),row[2].toString(),row[3].toString(),row[4].toString(),row[5].toString()+"%").joinToString(","){csvCell(it)}).append("\\n")
+      append(listOf(team.name,leader,team.projectName,row[1].toString(),row[2].toString(),row[3].toString(),row[4].toString(),row[5].toString()+"%").joinToString(","){csvCell(it)}).append("\n")
      }
     }
     val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Team Performance");putExtra(Intent.EXTRA_TEXT,csv)}
@@ -1565,7 +1565,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Button(onClick={bulkTargetInput="";showBulkTargetDialog=true},modifier=Modifier.weight(1f),enabled=activeCallers.isNotEmpty()){Text("Set Target for All Active")}
- OutlinedButton(onClick={val header="Caller,Login ID,Active,Monthly Target,Conversions This Month,Remaining,Achievement %";val rows=targetRows.map{(caller,done,target)->listOf(caller.name,caller.id,caller.active,target,done,(target-done).coerceAtLeast(0),if(target>0)done*100/target else 0).joinToString(","){csvCell(it.toString())}};val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Admin Target Report");putExtra(Intent.EXTRA_TEXT,(listOf(header)+rows).joinToString("\\n"))};c.startActivity(Intent.createChooser(send,"Share admin target report"))},modifier=Modifier.weight(1f),enabled=activeCallers.isNotEmpty()){Text("Export Target CSV")}
+ OutlinedButton(onClick={val header="Caller,Login ID,Active,Monthly Target,Conversions This Month,Remaining,Achievement %";val rows=targetRows.map{(caller,done,target)->listOf(caller.name,caller.id,caller.active,target,done,(target-done).coerceAtLeast(0),if(target>0)done*100/target else 0).joinToString(","){csvCell(it.toString())}};val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Admin Target Report");putExtra(Intent.EXTRA_TEXT,(listOf(header)+rows).joinToString("\n"))};c.startActivity(Intent.createChooser(send,"Share admin target report"))},modifier=Modifier.weight(1f),enabled=activeCallers.isNotEmpty()){Text("Export Target CSV")}
  }
  }
  }
