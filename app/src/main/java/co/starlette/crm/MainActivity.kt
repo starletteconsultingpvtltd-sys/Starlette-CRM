@@ -1585,7 +1585,6 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
  }
  }
- }
  if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.trim().equals(i.trim(),true)})notice="Login ID already exists. Choose another ID." else{change(users+User(i.trim(),n.trim(),r,hash(p)));record("Created ${r} account: ${n} (${i})");notice="Account created on this device. Share credentials securely.";add=false}}
  if(showNotice)NoticeDialog({showNotice=false}){title,message->val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());notices=listOf(TeamNotice(System.currentTimeMillis().toString(),title,message,stamp))+notices;saveNotices(c,notices);record("Published announcement: ${title}");showNotice=false;notice="Announcement published on this device."}
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);record("Created project: ${name} for ${client}");showProject=false}}
