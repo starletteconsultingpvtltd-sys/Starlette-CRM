@@ -389,6 +389,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val canViewPerformance=me.permissions.isEmpty()||"View team performance" in me.permissions
     val canViewFollowUps=me.permissions.isEmpty()||"View follow-ups" in me.permissions
     val canReassignLeads=me.permissions.isEmpty()||"Reassign leads" in me.permissions||"Assign leads" in me.permissions
+    val canViewProjectData=me.permissions.isEmpty()||"View project data" in me.permissions
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -418,6 +419,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned projects and team overview",fontSize=12.sp,color=muted)
         }
+        if(canViewProjectData){
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Projects",projects.size.toString(),Modifier.weight(1f))
@@ -445,6 +447,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     Text("$projectLeads leads • $projectCallers assigned callers",fontSize=11.sp,color=violet)
                 }
             }
+        }
         }
         item{Text("My Callers",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(team.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Text("No active callers assigned to you yet.",Modifier.padding(16.dp),color=muted)}}
