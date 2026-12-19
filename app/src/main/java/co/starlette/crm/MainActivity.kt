@@ -60,7 +60,45 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         val keys=listOf("users","projects","assignments","leads","notices","audit")
         if(keys.any { backup.opt(it) !is JSONArray }) return false
         val users=backup.getJSONArray("users")
+        val projects=backup.getJSONArray("projects")
+        val assignments=backup.getJSONArray("assignments")
+        val leads=backup.getJSONArray("leads")
+        val notices=backup.getJSONArray("notices")
+        val audit=backup.getJSONArray("audit")
+        fun requiredStrings(array:JSONArray,vararg fields:String):Boolean {
+            return (0 until array.length()).all { index ->
+                val item=array.optJSONObject(index) ?: return@all false
+                fields.all { field -> item.opt(field) is String }
+            }
+        }
+        if(!requiredStrings(users,"id","name","role","pass")) return false
+        if(!requiredStrings(projects,"name","client","status","leadId")) return false
+        if(!requiredStrings(assignments,"userId","leadId","projectName")) return false
+        if(!requiredStrings(leads,"id","name","phone","projectName","notes","status","assignedTo","callbackAt","convertedAt")) return false
+        if(!requiredStrings(notices,"id","title","message","createdAt")) return false
+        if(!requiredStrings(audit,"id","action","createdAt")) return false
+        val userIds=(0 until users.length()).map { users.getJSONObject(it).getString("id") }
+        val leadIds=(0 until leads.length()).map { leads.getJSONObject(it).getString("id") }
+        val projectNames=(0 until projects.length()).map { projects.getJSONObject(it).getString("name").trim().lowercase() }
+        if(userIds.any{it.isBlank()} || userIds.distinct().size!=userIds.size) return false
+        if(leadIds.any{it.isBlank()} || leadIds.distinct().size!=leadIds.size) return false
+        if(projectNames.any{it.isBlank()} || projectNames.distinct().size!=projectNames.size) return false
         if(users.length()==0 || (0 until users.length()).none { users.getJSONObject(it).optString("role")=="Admin" }) return false
+        val validRoles=setOf("Admin","Team Lead","Caller")
+        if((0 until users.length()).any { index ->
+            val user=users.getJSONObject(index)
+            user.optString("name").isBlank() || user.optString("pass").isBlank() ||
+            user.optString("role") !in validRoles ||
+            (user.has("active") && user.opt("active") !is Boolean) ||
+            (user.has("target") && user.opt("target") !is Number) ||
+            (user.has("permissions") && user.opt("permissions") !is JSONArray)
+        }) return false
+        if((0 until leads.length()).any { leads.getJSONObject(it).optString("status") !in setOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid") }) return false
+        if((0 until projects.length()).any { projects.getJSONObject(it).optString("name").isBlank() || projects.getJSONObject(it).optString("status").isBlank() }) return false
+        if((0 until assignments.length()).any { index ->
+            val item=assignments.getJSONObject(index)
+            item.optString("userId").isBlank() || item.optString("leadId").isBlank() || item.optString("projectName").isBlank()
+        }) return false
         val editor=c.getSharedPreferences("crm",0).edit()
         keys.forEach { editor.putString(it,backup.getJSONArray(it).toString()) }
         editor.commit()
