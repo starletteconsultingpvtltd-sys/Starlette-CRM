@@ -1080,7 +1080,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
     
         }
-        }
         if(teamLeadSection=="Reports" && canExportReports){
             item{
                 Button(onClick={
@@ -1133,7 +1132,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     c.startActivity(Intent.createChooser(send,"Share project performance CSV"))
                 },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Project Performance CSV")}
             }
-        }
         }
         if(teamLeadSection=="Follow-ups" && canViewFollowUps){
             item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
