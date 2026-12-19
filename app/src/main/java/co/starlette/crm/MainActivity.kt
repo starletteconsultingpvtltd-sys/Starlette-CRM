@@ -512,7 +512,23 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 }
             }
         }
-        item{Text("My Leads",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        item{
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("My Leads",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)
+                Text("Quick work queues",fontSize=11.sp,color=muted)
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()){
+                    listOf("All statuses","New","Follow-up","Schedule Call Back").forEach{status->
+                        val count=if(status=="All statuses")leads.size else leads.count{it.status==status}
+                        Surface(color=if(selectedLeadFilter==status)violet else Color.White,shape=RoundedCornerShape(20.dp),modifier=Modifier.weight(1f).clickable{selectedLeadFilter=status}){
+                            Column(Modifier.padding(vertical=9.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                Text(if(status=="All statuses")"All" else if(status=="Schedule Call Back")"Callbacks" else status,fontSize=9.sp,fontWeight=FontWeight.SemiBold,color=if(selectedLeadFilter==status)Color.White else ink,maxLines=1)
+                                Text(count.toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,color=if(selectedLeadFilter==status)Color.White else violet)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item{
             OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
         }
