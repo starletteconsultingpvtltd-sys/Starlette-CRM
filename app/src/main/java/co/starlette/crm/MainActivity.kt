@@ -79,6 +79,11 @@ private fun isValidCallbackDate(value:String):Boolean {
         parsed!=null && format.format(parsed)==value
     } catch (_:Exception) { false }
 }
+private fun isValidFutureCallback(date:String,time:String):Boolean {
+    if(!isValidCallbackDate(date) || !time.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d"))) return false
+    val format=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ROOT).apply { isLenient=false }
+    return try { val value="$date $time"; val parsed=format.parse(value); parsed!=null && format.format(parsed)==value && parsed.time>System.currentTimeMillis() } catch (_:Exception) { false }
+}
 private fun csvCell(value:String):String = "\"" + value.replace("\"", "\"\"") + "\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder()
@@ -1109,7 +1114,7 @@ private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String,String)->U
             }
         },
         confirmButton={Button(onClick={
-            if(chosen=="Schedule Call Back" && (!isValidCallbackDate(callbackDate) || !callbackTime.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")))) callbackError="Enter a real calendar date and valid time for the callback."
+            if(chosen=="Schedule Call Back" && !isValidFutureCallback(callbackDate,callbackTime)) callbackError="Choose a valid future date and time for the callback."
             else save(chosen,if(chosen=="Schedule Call Back") "$callbackDate $callbackTime" else "")
         }){Text("Save status")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
