@@ -201,6 +201,21 @@ private fun buildProjectPerformanceCsv(projects:List<Project>,leads:List<CrmLead
     }
     return out.toString()
 }
+private fun buildLeadAllocationHealthCsv(projects:List<Project>,leads:List<CrmLead>,users:List<User>):String {
+    val out=StringBuilder("Record Type,Project,Lead Name,Phone,Status,Assigned Caller,Project Total Leads,Assigned Leads,Unassigned Leads,Active Callers\\n")
+    projects.forEach { project ->
+        val rows=leads.filter{it.projectName==project.name}
+        val assigned=rows.count{it.assignedTo.isNotBlank()}
+        val activeCallers=users.count{caller->caller.role=="Caller" && caller.active && rows.any{it.assignedTo==caller.id}}
+        out.append(listOf("PROJECT SUMMARY",project.name,"","","","","${rows.size}",assigned.toString(),(rows.size-assigned).toString(),activeCallers.toString()).joinToString(","){csvCell(it)}).append("\\n")
+        rows.filter{lead->lead.assignedTo.isBlank() || users.firstOrNull{it.id==lead.assignedTo}?.let{!it.active || it.role!="Caller"}==true}.forEach { lead ->
+            val caller=users.firstOrNull{it.id==lead.assignedTo}
+            val issue=if(lead.assignedTo.isBlank()) "Unassigned" else if(caller==null) "Unknown account" else if(!caller.active) "Inactive caller" else "Invalid assignment"
+            out.append(listOf(issue,project.name,lead.name,lead.phone,lead.status,caller?.name?:lead.assignedTo,rows.size.toString(),assigned.toString(),(rows.size-assigned).toString(),activeCallers.toString()).joinToString(","){csvCell(it)}).append("\\n")
+        }
+    }
+    return out.toString()
+}
 private fun buildActivityCsv(entries:List<AuditEntry>):String {
     val out=StringBuilder("Date,Activity\n")
     entries.forEach{entry->out.append(listOf(entry.createdAt,entry.action).joinToString(","){csvCell(it)}).append("\n")}
@@ -1080,6 +1095,31 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
  }
  }
+ }
+ }
+ item{
+ val unassignedLeads=leads.filter{it.assignedTo.isBlank()}
+ val inactiveAssignedLeads=leads.filter{lead->lead.assignedTo.isNotBlank() && users.firstOrNull{it.id==lead.assignedTo}?.let{!it.active || it.role!="Caller"}==true}
+ val activeCallers=users.filter{it.role=="Caller" && it.active}
+ val coveredProjects=projects.count{project->activeCallers.any{caller->assignments.any{a->a.userId==caller.id && a.projectName==project.name}}}
+ Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+ Text("Lead Allocation & Coverage",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)
+ Text("Spot unassigned leads and leads attached to inactive or invalid caller accounts.",fontSize=11.sp,color=muted)
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Unassigned",unassignedLeads.size.toString(),Modifier.weight(1f));Stat("Inactive / Invalid",inactiveAssignedLeads.size.toString(),Modifier.weight(1f))}
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Active callers",activeCallers.size.toString(),Modifier.weight(1f));Stat("Covered projects","${coveredProjects}/${projects.size}",Modifier.weight(1f))}
+ projects.forEach{project->
+ val rows=leads.filter{it.projectName==project.name}
+ val unassigned=rows.count{it.assignedTo.isBlank()}
+ val inactive=rows.count{lead->lead.assignedTo.isNotBlank() && users.firstOrNull{it.id==lead.assignedTo}?.let{!it.active || it.role!="Caller"}==true}
+ val eligible=activeCallers.count{caller->assignments.any{it.userId==caller.id && it.projectName==project.name}}
+ Surface(color=Color.White,shape=RoundedCornerShape(12.dp)){
+ Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){Text(project.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp);Text("${eligible} active callers",fontSize=10.sp,color=violet)}
+ Text("${rows.size} total • ${rows.size-unassigned-inactive} currently assigned • ${unassigned} unassigned • ${inactive} inactive/invalid",fontSize=10.sp,color=muted)
+ }
+ }
+ }
+ Button(onClick={val csv=buildLeadAllocationHealthCsv(projects,leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Lead Allocation Health");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share allocation health CSV"))},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Allocation Health CSV")}
  }
  }
  item{
