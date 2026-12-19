@@ -85,8 +85,102 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);logged=u;err=""}}
  else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
  else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
- else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Text("This panel will be developed after Admin Panel.",color=muted);Button(onClick={logged=null}){Text("Logout")}}
+ else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all){logged=null}
+ else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Text("Caller Panel is coming next.",color=muted);Button(onClick={logged=null}){Text("Logout")}}
 }
+@Composable
+private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
+    var refresh by remember{mutableIntStateOf(0)}
+    val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
+    val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
+    val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
+    val projectNames=projects.map{it.name}.toSet()
+    val leads=remember(refresh){loadLeads(c).filter{it.projectName in projectNames}}
+    val notices=remember(refresh){loadNotices(c).asReversed()}
+    val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
+    LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("STARLETTE",fontSize=21.sp,fontWeight=FontWeight.ExtraBold,color=ink)
+                    Text("TEAM LEAD WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
+                }
+                TextButton(onClick={refresh++}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
+                TextButton(onClick=logout){Text("Logout")}
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
+            Text("Your assigned projects and team overview",fontSize=12.sp,color=muted)
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Projects",projects.size.toString(),Modifier.weight(1f))
+                Stat("Active callers",team.size.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Project leads",leads.size.toString(),Modifier.weight(1f))
+                Stat("Connected / Interested",connected.toString(),Modifier.weight(1f))
+            }
+        }
+        item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(projects.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Text("No projects assigned yet. Please contact Admin.",Modifier.padding(16.dp),color=muted)}}
+        items(projects){p->
+            Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(p.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
+                        Text(p.status,fontSize=10.sp,color=if(p.status=="Active")Color(0xFF26845B) else muted)
+                    }
+                    Text(p.client,fontSize=11.sp,color=muted)
+                    val projectLeads=leads.count{it.projectName==p.name}
+                    val projectCallers=assignments.count{it.projectName==p.name && users.any{u->u.id==it.userId && u.active}}
+                    Text("$projectLeads leads • $projectCallers assigned callers",fontSize=11.sp,color=violet)
+                }
+            }
+        }
+        item{Text("My Callers",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(team.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Text("No active callers assigned to you yet.",Modifier.padding(16.dp),color=muted)}}
+        items(team){caller->
+            val a=assignments.firstOrNull{it.userId==caller.id}
+            val callerLeads=leads.count{it.assignedTo==caller.id}
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                    Icon(Icons.Default.Person,null,tint=violet)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)){
+                        Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink)
+                        Text("ID: "+caller.id+" • "+(a?.projectName?: "Project not set"),fontSize=10.sp,color=muted)
+                    }
+                    Text("$callerLeads leads",fontSize=11.sp,color=violet)
+                }
+            }
+        }
+        item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(notices.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No announcements yet.",Modifier.padding(14.dp),color=muted)}}
+        items(notices){n->
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(14.dp)){
+                    Text(n.title,fontWeight=FontWeight.SemiBold,color=ink)
+                    Text(n.message,fontSize=12.sp,color=muted)
+                    Text(n.createdAt,fontSize=10.sp,color=violet)
+                }
+            }
+        }
+        item{Text("Lead Status Overview",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        val statusNames=listOf("New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")
+        items(statusNames){status->
+            val count=leads.count{it.status==status}
+            Row(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(10.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Text(status,Modifier.weight(1f),color=ink,fontSize=12.sp)
+                Text(count.toString(),color=violet,fontWeight=FontWeight.Bold)
+            }
+        }
+        item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
+    }
+}
+
 @Composable private fun Auth(title:String,sub:String,button:String,setup:Boolean,error:String,submit:(String,String,String)->Unit){
  var name by remember{mutableStateOf("")};var id by remember{mutableStateOf("")};var pw by remember{mutableStateOf("")}
  Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center){
