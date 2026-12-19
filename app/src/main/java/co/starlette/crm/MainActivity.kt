@@ -93,6 +93,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
+    var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -220,6 +221,11 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     Text(lead.phone,fontSize=12.sp,color=ink)
                     Text(lead.projectName+" • "+callerName,fontSize=11.sp,color=muted)
                     if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
+                    OutlinedButton(onClick={selectedReassignLead=lead},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=7.dp)){
+                        Icon(Icons.Default.Person,null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Reassign caller")
+                    }
                 }
             }
         }
@@ -245,6 +251,46 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
     }
+    selectedReassignLead?.let{lead->
+        val eligibleCallers=team.filter{caller->assignments.any{it.userId==caller.id && it.projectName==lead.projectName}}
+        ReassignLeadDialog(lead,eligibleCallers,{selectedReassignLead=null}){callerId->
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(assignedTo=callerId)else it})
+            selectedReassignLead=null
+            refresh++
+        }
+    }
+}
+
+@Composable
+private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,save:(String)->Unit){
+    var chosen by remember{mutableStateOf(lead.assignedTo)}
+    var expanded by remember{mutableStateOf(false)}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Reassign lead")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink)
+                Text(lead.projectName+" • "+lead.phone,fontSize=12.sp,color=muted)
+                Box{
+                    OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){
+                        Text(callers.firstOrNull{it.id==chosen}?.name?:if(chosen.isBlank())"Unassigned" else "Select caller")
+                        Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                        DropdownMenuItem(text={Text("Unassigned")},onClick={chosen="";expanded=false})
+                        callers.forEach{caller->
+                            DropdownMenuItem(text={Text(caller.name+" • "+caller.id)},onClick={chosen=caller.id;expanded=false})
+                        }
+                    }
+                }
+                if(callers.isEmpty()) Text("No active caller is assigned to this project.",fontSize=11.sp,color=muted)
+            }
+        },
+        confirmButton={Button(onClick={save(chosen)}){Text("Save assignment")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
 }
 
 @Composable private fun Auth(title:String,sub:String,button:String,setup:Boolean,error:String,submit:(String,String,String)->Unit){
