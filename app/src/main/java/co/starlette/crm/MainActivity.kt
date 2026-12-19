@@ -216,6 +216,26 @@ private fun buildLeadAllocationHealthCsv(projects:List<Project>,leads:List<CrmLe
     }
     return out.toString()
 }
+private fun buildSystemHealthIssues(users:List<User>,projects:List<Project>,assignments:List<Assignment>,leads:List<CrmLead>):List<String> {
+    val issues=mutableListOf<String>()
+    users.groupBy{it.id.trim().lowercase(java.util.Locale.ROOT)}.filter{it.key.isNotBlank()&&it.value.size>1}.forEach{(_,g)->issues.add("DUPLICATE LOGIN ID • ${g.first().id} • ${g.size} accounts")}
+    projects.groupBy{it.name.trim().lowercase(java.util.Locale.ROOT)}.filter{it.key.isNotBlank()&&it.value.size>1}.forEach{(_,g)->issues.add("DUPLICATE PROJECT • ${g.first().name}")}
+    val byId=users.associateBy{it.id}
+    val projectNames=projects.map{it.name.trim().lowercase(java.util.Locale.ROOT)}.toSet()
+    projects.filter{it.leadId.isNotBlank()&&byId[it.leadId]?.role!="Team Lead"}.forEach{issues.add("INVALID PROJECT OWNER • ${it.name} • ${it.leadId}")}
+    projects.filter{it.status=="Active"&&it.leadId.isBlank()}.forEach{issues.add("ACTIVE PROJECT WITHOUT TEAM LEAD • ${it.name}")}
+    leads.filter{it.projectName.trim().lowercase(java.util.Locale.ROOT) !in projectNames}.forEach{issues.add("LEAD HAS UNKNOWN PROJECT • ${it.name} • ${it.projectName}")}
+    leads.filter{it.assignedTo.isNotBlank()&&byId[it.assignedTo]?.role!="Caller"}.forEach{issues.add("INVALID LEAD ASSIGNMENT • ${it.name} • ${it.assignedTo}")}
+    leads.groupBy{leadDuplicateKey(it)}.filter{it.key.isNotBlank()&&it.value.size>1}.forEach{(_,g)->issues.add("POSSIBLE DUPLICATE LEADS • ${g.size} records • ${g.first().phone} • ${g.first().projectName}")}
+    assignments.filter{byId[it.userId]?.role!="Caller"||byId[it.leadId]?.role!="Team Lead"||it.projectName.trim().lowercase(java.util.Locale.ROOT) !in projectNames}.forEach{issues.add("INVALID TEAM ASSIGNMENT • ${it.userId} • ${it.projectName}")}
+    users.filter{it.target<0}.forEach{issues.add("NEGATIVE MONTHLY TARGET • ${it.name}")}
+    return issues.distinct()
+}
+private fun buildSystemHealthCsv(issues:List<String>):String {
+    val out=StringBuilder("Issue\n")
+    issues.forEach{out.append(csvCell(it)).append("\n")}
+    return out.toString()
+}
 private fun buildActivityCsv(entries:List<AuditEntry>):String {
     val out=StringBuilder("Date,Activity\n")
     entries.forEach{entry->out.append(listOf(entry.createdAt,entry.action).joinToString(","){csvCell(it)}).append("\n")}
@@ -1268,6 +1288,23 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
  item{Tile("Team Announcements","Publish important updates for your team",Icons.Default.Campaign){tab="Updates"}}
  item{Tile("Admin Activity Log","Review important changes made in this workspace",Icons.Default.History){tab="Activity"}}
+ item{
+  val healthIssues=buildSystemHealthIssues(users,projects,assignments,leads)
+  Surface(color=Color.White,shape=RoundedCornerShape(18.dp)){
+   Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.VerifiedUser,null,tint=violet);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text("System Health & Data Integrity",fontWeight=FontWeight.Bold,color=ink);Text("Local CRM validation • non-destructive checks",fontSize=10.sp,color=muted)};Text(if(healthIssues.isEmpty())"Healthy" else "Review",fontSize=11.sp,fontWeight=FontWeight.Bold,color=if(healthIssues.isEmpty())Color(0xFF16865B) else Color(0xFFD08A35))}
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Issues",healthIssues.size.toString(),Modifier.weight(1f));Stat("Accounts",users.size.toString(),Modifier.weight(1f));Stat("Projects",projects.size.toString(),Modifier.weight(1f));Stat("Leads",leads.size.toString(),Modifier.weight(1f))}
+    Text(if(healthIssues.isEmpty())"No data integrity issues detected." else "${healthIssues.size} findings need review.",fontSize=12.sp,color=muted)
+    healthIssues.take(5).forEach{Text("• "+it,fontSize=11.sp,color=ink)}
+    if(healthIssues.size>5)Text("And ${healthIssues.size-5} more findings.",fontSize=11.sp,color=muted)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     OutlinedButton(onClick={val csv=buildSystemHealthCsv(healthIssues);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM System Health Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Export system health report"))},modifier=Modifier.weight(1f),enabled=healthIssues.isNotEmpty()){Text("Export Issues CSV")}
+     TextButton(onClick={showBackup=true}){Text("Backup data")}
+    }
+   }
+  }
+ }
+
  }
  "Team"->{
  val filteredTeamUsers=users.filter{u->val q=teamSearch.trim();(q.isBlank()||u.name.contains(q,true)||u.id.contains(q,true)||u.role.contains(q,true))&&(teamRoleFilter=="All roles"||u.role==teamRoleFilter)&&(teamStatusFilter=="All accounts"||(teamStatusFilter=="Active"&&u.active)||(teamStatusFilter=="Inactive"&&!u.active))}
