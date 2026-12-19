@@ -109,6 +109,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val priorityOrder=listOf("Follow-up","New","Attempted","Not Connected")
     val orderedVisibleLeads=visibleLeads.sortedBy{lead->priorityOrder.indexOf(lead.status).let{if(it<0)priorityOrder.size else it}}
     val connected=leads.count{it.status in listOf("Connected","Interested","Converted")}
+    val connectedRate=if(leads.isEmpty()) 0 else (connected*100/leads.size)
     val followUps=leads.count{it.status=="Follow-up"}
     val attempted=leads.count{it.status=="Attempted"}
     val notConnected=leads.count{it.status=="Not Connected"}
@@ -133,6 +134,12 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Assigned leads",leads.size.toString(),Modifier.weight(1f))
                 Stat("Connected",connected.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Connect rate", "$connectedRate%", Modifier.weight(1f))
+                Stat("Remaining", (leads.size-connected).coerceAtLeast(0).toString(), Modifier.weight(1f))
             }
         }
         item{
