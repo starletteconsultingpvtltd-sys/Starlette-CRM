@@ -110,6 +110,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val orderedVisibleLeads=visibleLeads.sortedBy{lead->priorityOrder.indexOf(lead.status).let{if(it<0)priorityOrder.size else it}}
     val connected=leads.count{it.status in listOf("Connected","Interested","Converted")}
     val followUps=leads.count{it.status=="Follow-up"}
+    val attempted=leads.count{it.status=="Attempted"}
+    val notConnected=leads.count{it.status=="Not Connected"}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -135,6 +137,12 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
                 Stat("Converted",leads.count{it.status=="Converted"}.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Attempted",attempted.toString(),Modifier.weight(1f))
+                Stat("Not Connected",notConnected.toString(),Modifier.weight(1f))
             }
         }
         item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
