@@ -99,9 +99,14 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
             val item=assignments.getJSONObject(index)
             item.optString("userId").isBlank() || item.optString("leadId").isBlank() || item.optString("projectName").isBlank()
         }) return false
-        val usersById=(0 until users.length()).associateBy { users.getJSONObject(it).getString("id") }
-        val projectsByName=(0 until projects.length()).associateBy { projects.getJSONObject(it).getString("name").trim().lowercase() }
-        val leadsById=(0 until leads.length()).associateBy { leads.getJSONObject(it).getString("id") }
+        val usersById=(0 until users.length()).associate { index ->
+            val item=users.getJSONObject(index)
+            item.getString("id") to item
+        }
+        val projectsByName=(0 until projects.length()).associate { index ->
+            val item=projects.getJSONObject(index)
+            item.getString("name").trim().lowercase() to item
+        }
         if((0 until projects.length()).any { index ->
             val project=projects.getJSONObject(index)
             val owner=project.optString("leadId")
