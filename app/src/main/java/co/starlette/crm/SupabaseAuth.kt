@@ -1,0 +1,108 @@
+package co.starlette.crm
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+internal data class SupabaseLoginResult(
+    val user: User?,
+    val accessToken: String?,
+    val refreshToken: String?,
+    val error: String?
+)
+
+internal object SupabaseAuth {
+    private fun request(path: String, method: String, token: String, body: String? = null): Pair<Int, String> {
+        val connection = (URL(SupabaseConfig.PROJECT_URL + path).openConnection() as HttpURLConnection)
+        connection.requestMethod = method
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+        connection.setRequestProperty("Authorization", "Bearer $token")
+        connection.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        connection.disconnect()
+        return status to response
+    }
+
+    fun signIn(context: Context, email: String, password: String): SupabaseLoginResult {
+        return try {
+            val (status, response) = request(
+                "/auth/v1/token?grant_type=password",
+                "POST",
+                SupabaseConfig.PUBLISHABLE_KEY,
+                JSONObject().put("email", email.trim()).put("password", password).toString()
+            )
+            val auth = JSONObject(response.ifBlank { "{}" })
+            if (status !in 200..299) {
+                val message = auth.optString("msg").ifBlank {
+                    auth.optString("message").ifBlank { auth.optString("error_description", "Login failed.") }
+                }
+                return SupabaseLoginResult(null, null, null, message)
+            }
+            val access = auth.optString("access_token")
+            val refresh = auth.optString("refresh_token")
+            val authUser = auth.optJSONObject("user") ?: return SupabaseLoginResult(null, null, null, "Auth user details missing.")
+            val userId = authUser.optString("id")
+            if (access.isBlank() || userId.isBlank()) return SupabaseLoginResult(null, null, null, "Invalid authentication response.")
+
+            val (profileStatus, profileBody) = request(
+                "/rest/v1/profiles?select=id,full_name,role,active,target,permissions&id=eq.$userId",
+                "GET",
+                access
+            )
+            if (profileStatus !in 200..299) {
+                return SupabaseLoginResult(null, null, null, "Signed in, but profile access failed ($profileStatus). Check the profiles table and RLS.")
+            }
+            val profiles = JSONArray(profileBody)
+            if (profiles.length() == 0) {
+                return SupabaseLoginResult(null, null, null, "No CRM profile found for this account. Ask the database Admin to add its profile.")
+            }
+            val profile = profiles.getJSONObject(0)
+            val role = profile.optString("role")
+            if (role !in setOf("Admin", "Team Lead", "Caller")) {
+                return SupabaseLoginResult(null, null, null, "This account has no valid CRM role.")
+            }
+            if (!profile.optBoolean("active", true)) {
+                return SupabaseLoginResult(null, null, null, "This CRM account is inactive.")
+            }
+            val permissionsJson = profile.optJSONArray("permissions") ?: JSONArray()
+            val permissions = (0 until permissionsJson.length()).map { permissionsJson.optString(it) }.filter { it.isNotBlank() }.toSet()
+            val crmUser = User(
+                id = userId,
+                name = profile.optString("full_name").ifBlank { authUser.optString("email") },
+                role = role,
+                pass = "",
+                active = true,
+                permissions = permissions,
+                target = profile.optInt("target", 0)
+            )
+            context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).edit()
+                .putString("access_token", access)
+                .putString("refresh_token", refresh)
+                .putString("user_id", userId)
+                .apply()
+            SupabaseLoginResult(crmUser, access, refresh, null)
+        } catch (e: Exception) {
+            SupabaseLoginResult(null, null, null, e.message ?: "Network error. Please try again.")
+        }
+    }
+
+    fun signOut(context: Context) {
+        val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+        val token = prefs.getString("access_token", null)
+        if (!token.isNullOrBlank()) {
+            try { request("/auth/v1/logout", "POST", token, "{}") } catch (_: Exception) { }
+        }
+        prefs.edit().clear().apply()
+    }
+}
