@@ -242,6 +242,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     var callbackTimingExpanded by remember{mutableStateOf(false)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
+    var selectedCallerLeadIds by remember{mutableStateOf(setOf<String>())}
+    var showCallerBulkStatus by remember{mutableStateOf(false)}
     var showPasswordChange by remember{mutableStateOf(false)}
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
     val projectNames=assignments.map{it.projectName}.toSet()
@@ -251,6 +253,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     val visibleLeads=filteredLeads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
     val priorityOrder=listOf("Follow-up","New","Attempted","Not Connected")
     val orderedVisibleLeads=visibleLeads.sortedBy{lead->priorityOrder.indexOf(lead.status).let{if(it<0)priorityOrder.size else it}}
+    val selectedVisibleCallerLeads=visibleLeads.filter{it.id in selectedCallerLeadIds}
     val connected=leads.count{it.status in listOf("Connected","Interested","Converted")}
     val connectedRate=if(leads.isEmpty()) 0 else (connected*100/leads.size)
     val followUps=leads.count{it.status=="Follow-up"}
@@ -411,11 +414,24 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             }
         }
         item{Text("Showing ${visibleLeads.size} of ${leads.size} assigned leads",fontSize=11.sp,color=muted,fontWeight=FontWeight.Medium)}
+        item{
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text("${selectedVisibleCallerLeads.size} selected",fontSize=12.sp,color=violet,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                TextButton(onClick={selectedCallerLeadIds=if(visibleLeads.isNotEmpty()&&visibleLeads.all{it.id in selectedCallerLeadIds})selectedCallerLeadIds-visibleLeads.map{it.id}.toSet() else selectedCallerLeadIds+visibleLeads.map{it.id}}){Text("Select all filtered")}
+                TextButton(onClick={selectedCallerLeadIds=emptySet()}){Text("Clear")}
+            }
+            if(selectedVisibleCallerLeads.isNotEmpty()){
+                Button(onClick={showCallerBulkStatus=true},modifier=Modifier.fillMaxWidth()){
+                    Icon(Icons.Default.Edit,null);Spacer(Modifier.width(7.dp));Text("Bulk update status (${selectedVisibleCallerLeads.size})")
+                }
+            }
+        }
         if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
         items(orderedVisibleLeads.take(100)){lead->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(checked=lead.id in selectedCallerLeadIds,onCheckedChange={checked->selectedCallerLeadIds=if(checked)selectedCallerLeadIds+lead.id else selectedCallerLeadIds-lead.id})
                         Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
                         Text(lead.status,fontSize=11.sp,color=violet,fontWeight=FontWeight.Bold)
                     }
@@ -478,6 +494,20 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         item{Text("Note: Changes are saved to this device's local CRM data. Refresh to reload updated assignments.",fontSize=10.sp,color=muted)}
     }
+    if(showCallerBulkStatus)CallerBulkStatusDialog(
+        count=selectedVisibleCallerLeads.size,
+        close={showCallerBulkStatus=false},
+        apply={status->
+            val chosenIds=selectedCallerLeadIds.intersect(visibleLeads.map{it.id}.toSet())
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{lead->if(lead.id in chosenIds&&lead.assignedTo==me.id)withLeadStatus(lead,status,"")else lead})
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER BULK STATUS UPDATE • ${chosenIds.size} leads • $status • ${me.name}",stamp))+loadAudit(c))
+            selectedCallerLeadIds=emptySet()
+            showCallerBulkStatus=false
+            refresh++
+        }
+    )
     selectedStatusLead?.let{lead->
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
@@ -500,6 +530,33 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"PASSWORD CHANGE • "+me.role+" • "+me.name,stamp))+loadAudit(c))
         showPasswordChange=false
     }
+}
+
+@Composable
+private fun CallerBulkStatusDialog(count:Int,close:()->Unit,apply:(String)->Unit){
+    val options=listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Interested","Not Interested","Converted","Invalid")
+    var chosen by remember{mutableStateOf("Attempted")}
+    var expanded by remember{mutableStateOf(false)}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Bulk update lead status")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Update $count selected leads assigned to you. Existing callback schedules are not changed by this action.",fontSize=12.sp,color=muted)
+                Box{
+                    OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){
+                        Text(chosen,modifier=Modifier.weight(1f));Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                        options.forEach{status->DropdownMenuItem(text={Text(status)},onClick={chosen=status;expanded=false})}
+                    }
+                }
+                Text("Schedule Call Back is excluded because each callback needs its own date and time. Use the individual lead status action for callbacks.",fontSize=11.sp,color=muted)
+            }
+        },
+        confirmButton={Button(onClick={apply(chosen)}){Text("Update $count leads")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
 }
 
 @Composable
