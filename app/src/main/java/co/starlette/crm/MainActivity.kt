@@ -809,6 +809,19 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
   }
  }
  }
+ item{Button(onClick={
+ val rows=users.filter{it.role=="Caller"}.map{caller->
+  val assigned=leads.filter{it.assignedTo==caller.id}
+  val connected=assigned.count{it.status in listOf("Connected","Interested","Not Interested","Converted","Follow-up","Schedule Call Back")}
+  val interested=assigned.count{it.status=="Interested"}
+  val converted=assigned.count{it.status=="Converted"}
+  val callbacks=assigned.count{it.status=="Schedule Call Back"}
+  listOf(caller.name,caller.id,if(caller.active)"Active" else "Inactive",assigned.size,connected,interested,converted,callbacks,if(assigned.isEmpty())0 else connected*100/assigned.size,if(assigned.isEmpty())0 else converted*100/assigned.size).joinToString(","){csvCell(it.toString())}
+ }
+ val csv=(listOf("Caller Name,Login ID,Account Status,Assigned Leads,Connected,Interested,Converted,Callbacks,Connect Rate %,Conversion Rate %")+rows).joinToString("\n")
+ val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Caller Performance");putExtra(Intent.EXTRA_TEXT,csv)}
+ c.startActivity(Intent.createChooser(send,"Share caller performance CSV"))
+ },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Caller Performance CSV")}}
  item{Button(onClick={val csv=buildLeadReportCsv(leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Lead Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share lead report"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export / Share Lead CSV")}}
  item{Text("Report data is based on leads currently saved on this device. Calling time, attendance and caller productivity reports will be added with those tracking features.",fontSize=11.sp,color=muted)}
  }
