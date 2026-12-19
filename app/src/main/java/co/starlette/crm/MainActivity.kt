@@ -255,7 +255,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     }
                 }
             }
-        }
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No announcements yet.",Modifier.padding(14.dp),color=muted)}}
         items(notices){n->
