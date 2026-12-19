@@ -1054,7 +1054,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);record("Created project: ${name} for ${client}");showProject=false}}
  if(editProjectTarget!=null)EditProjectDialog(editProjectTarget!!,{editProjectTarget=null}){name,client->val oldName=editProjectTarget!!.name;if(projects.any{it.name!=oldName&&it.name.equals(name,true)})notice="Project name already exists." else{projects=projects.map{if(it.name==oldName)it.copy(name=name,client=client)else it};leads=leads.map{if(it.projectName==oldName)it.copy(projectName=name)else it};assignments=assignments.map{if(it.projectName==oldName)it.copy(projectName=name)else it};saveProjects(c,projects);saveLeads(c,leads);saveAssignments(c,assignments);record("Edited project: ${oldName} → ${name}; linked leads and assignments updated");editProjectTarget=null;notice="Project updated. Linked leads and caller assignments were kept."}}
  if(showLead)LeadDialog(projects,{showLead=false}){name,phone,project,notes->val candidate=CrmLead(System.currentTimeMillis().toString(),name,phone,project,notes);if(leads.any{leadDuplicateKey(it)==leadDuplicateKey(candidate)}){notice="This phone number already exists in the selected project."}else{leads=leads+candidate;saveLeads(c,leads);record("Added lead: ${name} to ${project}");showLead=false;notice="Lead added."}}
- if(showImport)ImportLeadsDialog(projects,{showImport=false}){imported->val seen=leads.map{leadDuplicateKey(it)}.toMutableSet();val fresh=imported.filter{seen.add(leadDuplicateKey(it))};leads=leads+fresh;saveLeads(c,leads);record("Imported ${fresh.size} leads; skipped ${imported.size-fresh.size} duplicates");showImport=false;notice="${fresh.size} leads imported. ${imported.size-fresh.size} duplicate phone/project rows skipped."}
+ if(showImport)ImportLeadsDialog(projects,leads,{showImport=false}){imported->val seen=leads.map{leadDuplicateKey(it)}.toMutableSet();val fresh=imported.filter{seen.add(leadDuplicateKey(it))};leads=leads+fresh;saveLeads(c,leads);record("Imported ${fresh.size} leads; skipped ${imported.size-fresh.size} duplicates");showImport=false;notice="${fresh.size} leads imported. ${imported.size-fresh.size} duplicate phone/project rows skipped."}
  if(distributeProject)DistributeLeadsDialog(projects,{distributeProject=false}){projectName->val eligible=assignments.filter{it.projectName==projectName}.mapNotNull{a->users.firstOrNull{it.id==a.userId&&it.role=="Caller"&&it.active}}.distinctBy{it.id};val pending=leads.filter{it.projectName==projectName&&it.assignedTo.isBlank()};if(eligible.isEmpty())notice="No active callers are assigned to this project." else if(pending.isEmpty())notice="No unassigned leads in this project." else{val counts=eligible.associate{it.id to leads.count{l->l.projectName==projectName&&l.assignedTo==it.id}}.toMutableMap();var next=0;val updated=leads.map{l->if(l.projectName==projectName&&l.assignedTo.isBlank()){val target=eligible.sortedBy{counts[it.id]?:0}[next%eligible.size];counts[target.id]=(counts[target.id]?:0)+1;next++;l.copy(assignedTo=target.id)}else l};leads=updated;saveLeads(c,leads);record("Distributed ${pending.size} leads in ${projectName} among ${eligible.size} callers");notice="${pending.size} leads distributed among ${eligible.size} active callers."};distributeProject=false}
 
  if(showBulkLeadActions) {
@@ -1423,6 +1423,7 @@ private fun parseLeadImportRows(raw:String,project:String):Pair<List<CrmLead>,In
 @Composable
 private fun ImportLeadsDialog(
     projects:List<Project>,
+    existingLeads:List<CrmLead>,
     close:()->Unit,
     import:(List<CrmLead>)->Unit
 ) {
@@ -1430,6 +1431,11 @@ private fun ImportLeadsDialog(
     var raw by remember{mutableStateOf("")}
     var expanded by remember{mutableStateOf(false)}
     val parsed=remember(raw,project){parseLeadImportRows(raw,project)}
+    val duplicateCount=remember(parsed,existingLeads){
+        val seen=existingLeads.map{leadDuplicateKey(it)}.toMutableSet()
+        parsed.first.count{!seen.add(leadDuplicateKey(it))}
+    }
+    val readyCount=parsed.first.size-duplicateCount
     AlertDialog(
         onDismissRequest=close,
         title={Text("Import leads from CSV")},
@@ -1453,15 +1459,15 @@ private fun ImportLeadsDialog(
                     modifier=Modifier.fillMaxWidth().height(180.dp),
                     minLines=5
                 )
-                Text("Valid rows: \${parsed.first.size}  •  Invalid rows: \${parsed.second}",fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=if(parsed.second>0)Color(0xFFD08A35) else violet)
+                Text("Valid rows: ${parsed.first.size}  •  New: ${readyCount}  •  Duplicates: ${duplicateCount}  •  Invalid: ${parsed.second}",fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=if(parsed.second>0||duplicateCount>0)Color(0xFFD08A35) else violet)
                 if(parsed.first.isNotEmpty()) {
                     Text("Preview: "+parsed.first.take(3).joinToString(" • "){"\${it.name} (\${it.phone})"},fontSize=11.sp,color=muted)
                 }
             }
         },
         confirmButton={
-            Button(enabled=parsed.first.isNotEmpty()&&project.isNotBlank(),onClick={import(parsed.first)}) {
-                Text("Import \${parsed.first.size} leads")
+            Button(enabled=readyCount>0&&project.isNotBlank(),onClick={import(parsed.first)}) {
+                Text("Import ${readyCount} new leads")
             }
         },
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
