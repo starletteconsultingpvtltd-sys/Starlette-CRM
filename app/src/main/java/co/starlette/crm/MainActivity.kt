@@ -78,7 +78,7 @@ private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPrefer
 private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt).put("convertedAt",it.convertedAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun createBackupJson(c:Context):String {
     val prefs=c.getSharedPreferences("crm",0)
-    val keys=listOf("users","projects","assignments","leads","notices","audit","attendance")
+    val keys=listOf("users","projects","assignments","leads","notices","audit","attendance","teams")
     val backup=JSONObject().put("app","STARLETTE_CRM").put("version",1).put("createdAt",System.currentTimeMillis())
     keys.forEach { key -> backup.put(key,JSONArray(prefs.getString(key,"[]"))) }
     return backup.toString(2)
@@ -173,6 +173,7 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         val editor=c.getSharedPreferences("crm",0).edit()
         keys.forEach { editor.putString(it,backup.getJSONArray(it).toString()) }
         editor.putString("attendance",attendance.toString())
+        editor.putString("teams",teams.toString())
         editor.commit()
     } catch (_:Exception) { false }
 }
@@ -744,6 +745,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val canSetCallerTargets=me.permissions.isEmpty()||"Set caller targets" in me.permissions
     val canViewProjectData=me.permissions.isEmpty()||"View project data" in me.permissions
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
+    val teams=remember(refresh){loadTeams(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
     val projectNames=projects.map{it.name}.toSet()
@@ -775,7 +777,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
             Spacer(Modifier.height(8.dp))
             Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
-            Text("Your assigned projects and team overview",fontSize=12.sp,color=muted)
+            Text("Your projects, teams and caller performance",fontSize=12.sp,color=muted)
         }
         item{AttendanceCard(c,me)}
         if(canViewPerformance){ item{TeamAttendanceOverview(c,team)} }
@@ -809,10 +811,23 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
         }
         }
+        item{Text("My Teams",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(teams.isEmpty())item{Text("No dedicated teams created for you yet. Contact Admin.",fontSize=12.sp,color=muted)}
+        items(teams){team->
+            val members=assignments.filter{it.teamId==team.id}.mapNotNull{a->users.firstOrNull{it.id==a.userId&&it.active}}
+            val memberIds=members.map{it.id}.toSet()
+            val teamLeads=leads.filter{it.projectName==team.projectName&&it.assignedTo in memberIds}
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Text(team.name,fontWeight=FontWeight.SemiBold,color=ink);Text(team.projectName+" • "+members.size+" active callers",fontSize=11.sp,color=violet)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Leads",teamLeads.size.toString(),Modifier.weight(1f));Stat("Converted",teamLeads.count{it.status=="Converted"}.toString(),Modifier.weight(1f));Stat("Follow-ups",teamLeads.count{it.status=="Follow-up"}.toString(),Modifier.weight(1f))}
+                Text(if(members.isEmpty())"No callers assigned." else members.joinToString(" • "){it.name},fontSize=11.sp,color=muted)
+            }}
+        }
         item{Text("My Callers",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(team.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Text("No active callers assigned to you yet.",Modifier.padding(16.dp),color=muted)}}
         items(team){caller->
             val a=assignments.firstOrNull{it.userId==caller.id}
+            val teamName=teams.firstOrNull{it.id==a?.teamId}?.name
             val callerLeads=leads.count{it.assignedTo==caller.id}
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
@@ -820,7 +835,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)){
                         Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink)
-                        Text("ID: "+caller.id+" • "+(a?.projectName?: "Project not set"),fontSize=10.sp,color=muted)
+                        Text("ID: "+caller.id+" • "+(teamName?.plus(" • ")?: "")+(a?.projectName?: "Project not set"),fontSize=10.sp,color=muted)
                     }
                     Text("$callerLeads leads",fontSize=11.sp,color=violet)
                     if(canSetCallerTargets){
