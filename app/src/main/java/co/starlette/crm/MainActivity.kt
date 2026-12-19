@@ -116,6 +116,10 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val interested=leads.count{it.status=="Interested"}
     val notInterested=leads.count{it.status=="Not Interested"}
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
+    val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
+    val overdueCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()<todayCallbackDate}
+    val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate}
+    val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -165,6 +169,13 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
                 Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(scheduledCallbacks.size.toString(),Modifier.padding(horizontal=10.dp, vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
+            }
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Overdue",overdueCallbacks.toString(),Modifier.weight(1f))
+                Stat("Today",todayCallbacks.toString(),Modifier.weight(1f))
+                Stat("Upcoming",upcomingCallbacks.toString(),Modifier.weight(1f))
             }
         }
         if(scheduledCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No callbacks scheduled. Schedule a callback from any lead's status.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
