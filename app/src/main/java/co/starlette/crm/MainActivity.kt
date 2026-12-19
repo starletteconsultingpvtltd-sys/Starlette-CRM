@@ -421,9 +421,15 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 TextButton(onClick={selectedCallerLeadIds=emptySet()}){Text("Clear")}
             }
             if(selectedVisibleCallerLeads.isNotEmpty()){
-                Button(onClick={showCallerBulkStatus=true},modifier=Modifier.fillMaxWidth()){
-                    Icon(Icons.Default.Edit,null);Spacer(Modifier.width(7.dp));Text("Bulk update status (${selectedVisibleCallerLeads.size})")
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
+                    Button(onClick={showCallerBulkStatus=true},modifier=Modifier.weight(1f)){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("Bulk status",fontSize=11.sp)}
+                    OutlinedButton(onClick={
+                        val csv=buildLeadReportCsv(selectedVisibleCallerLeads,users)
+                        val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Selected Leads");putExtra(Intent.EXTRA_TEXT,csv)}
+                        c.startActivity(Intent.createChooser(send,"Export selected leads CSV"))
+                    },modifier=Modifier.weight(1f)){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(6.dp));Text("Export selected",fontSize=11.sp)}
                 }
+                Text("Selected lead statuses: "+selectedVisibleCallerLeads.groupingBy{it.status}.eachCount().entries.sortedByDescending{it.value}.joinToString(" • "){"${it.key}: ${it.value}"},fontSize=10.sp,color=muted)
             }
         }
         if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
@@ -1169,6 +1175,12 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Filtered",filteredAdminLeads.size.toString(),Modifier.weight(1f));Stat("Unassigned",filteredAdminLeads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f));Stat("Assigned",filteredAdminLeads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f))}}
  item{Text("Lead Data Quality",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)}
  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Duplicate groups",duplicateLeadGroups.size.toString(),Modifier.weight(1f));Stat("Invalid phones",invalidPhoneLeads.size.toString(),Modifier.weight(1f));Stat("Incomplete",incompleteLeads.size.toString(),Modifier.weight(1f))}}
+ if(invalidPhoneLeads.isNotEmpty()||incompleteLeads.isNotEmpty())item{OutlinedButton(onClick={
+    val exceptions=(invalidPhoneLeads+incompleteLeads).distinctBy{it.id}
+    val csv=buildLeadReportCsv(exceptions,users)
+    val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Lead Quality Exceptions");putExtra(Intent.EXTRA_TEXT,csv)}
+    c.startActivity(Intent.createChooser(send,"Export lead quality exceptions CSV"))
+ },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Invalid + Incomplete Leads CSV")}}
  if(duplicateLeads.isNotEmpty())item{Column(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(14.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Possible duplicate leads",fontWeight=FontWeight.SemiBold,color=ink);Text("${duplicateLeadGroups.size} groups • ${duplicateLeads.size} records share the same phone and project. Records are not deleted automatically.",fontSize=11.sp,color=muted);duplicateLeadGroups.take(5).forEach{group->Text(group.joinToString(" / "){it.name}+" • "+group.first().phone+" • "+group.first().projectName,fontSize=11.sp,color=ink)};if(duplicateLeadGroups.size>5)Text("And ${duplicateLeadGroups.size-5} more groups.",fontSize=11.sp,color=muted);OutlinedButton(onClick={val csv=buildLeadReportCsv(duplicateLeads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Possible Duplicate Leads");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share duplicate leads CSV"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Duplicate Leads CSV")}}}
 
  item{OutlinedButton(onClick={val csv=buildLeadReportCsv(filteredAdminLeads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Filtered Leads");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share filtered leads CSV"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export filtered leads CSV")}}
