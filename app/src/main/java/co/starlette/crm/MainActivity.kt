@@ -33,7 +33,7 @@ private val ink=Color(0xFF252344); private val muted=Color(0xFF85839B); private 
 data class User(val id:String,val name:String,val role:String,val pass:String,val active:Boolean=true,val permissions:Set<String> = emptySet(),val target:Int=0)
 data class Project(val name:String,val client:String,val status:String="Active",val leadId:String="")
 data class Assignment(val userId:String,val leadId:String,val projectName:String)
-data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="",val callbackAt:String="")
+data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="",val callbackAt:String="",val convertedAt:String="")
 data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String)
 data class AuditEntry(val id:String,val action:String,val createdAt:String)
 private fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"),o.optString("leadId",""))}}
@@ -44,8 +44,8 @@ private fun loadAudit(c:Context):List<AuditEntry>{val a=JSONArray(c.getSharedPre
 private fun saveAudit(c:Context,entries:List<AuditEntry>){val a=JSONArray();entries.take(200).forEach{a.put(JSONObject().put("id",it.id).put("action",it.action).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("audit",a.toString()).apply()}
 private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("notices","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);TeamNotice(o.getString("id"),o.getString("title"),o.getString("message"),o.optString("createdAt"))}}
 private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
-private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"),o.optString("callbackAt"))}}
-private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
+private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"),o.optString("callbackAt"),o.optString("convertedAt"))}}
+private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt).put("convertedAt",it.convertedAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun createBackupJson(c:Context):String {
     val prefs=c.getSharedPreferences("crm",0)
     val keys=listOf("users","projects","assignments","leads","notices","audit")
@@ -83,6 +83,14 @@ private fun isValidFutureCallback(date:String,time:String):Boolean {
     if(!isValidCallbackDate(date) || !time.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d"))) return false
     val format=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ROOT).apply { isLenient=false }
     return try { val value="$date $time"; val parsed=format.parse(value); parsed!=null && format.format(parsed)==value && parsed.time>System.currentTimeMillis() } catch (_:Exception) { false }
+}
+private fun withLeadStatus(lead:CrmLead,status:String,callbackAt:String):CrmLead {
+    val convertedAt=if(status=="Converted" && lead.status!="Converted") java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ROOT).format(java.util.Date()) else if(status=="Converted") lead.convertedAt else ""
+    return lead.copy(status=status,callbackAt=callbackAt,convertedAt=convertedAt)
+}
+private fun currentMonthConversions(leads:List<CrmLead>):Int {
+    val month=java.text.SimpleDateFormat("yyyy-MM",java.util.Locale.ROOT).format(java.util.Date())
+    return leads.count{it.status=="Converted" && it.convertedAt.startsWith(month)}
 }
 private fun csvCell(value:String):String = "\"" + value.replace("\"", "\"\"") + "\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
@@ -344,7 +352,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     selectedStatusLead?.let{lead->
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(status=status,callbackAt=callbackAt)else it})
+            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)withLeadStatus(it,status,callbackAt)else it})
             selectedStatusLead=null
             refresh++
         }
@@ -455,6 +463,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Converted")}
             val followUps=callerLeads.count{it.status=="Follow-up"}
             val converted=callerLeads.count{it.status=="Converted"}
+            val monthConverted=currentMonthConversions(callerLeads)
+            val targetRemaining=(caller.target-monthConverted).coerceAtLeast(0)
+            val targetProgress=if(caller.target>0)(monthConverted*100/caller.target).coerceAtMost(100) else 0
             val rate=if(total==0) 0 else (connectedCount*100)/total
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -470,6 +481,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
                         Stat("Converted",converted.toString(),Modifier.weight(1f))
                     }
+                    Text(if(caller.target>0)"Monthly target: $monthConverted / ${caller.target} • $targetProgress% • $targetRemaining remaining" else "Monthly conversion target not set",fontSize=11.sp,color=violet,fontWeight=FontWeight.Medium)
                 }
             }
         }
@@ -618,7 +630,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     selectedStatusLead?.let{lead->
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(status=status,callbackAt=callbackAt)else it})
+            saveLeads(c,allLeads.map{if(it.id==lead.id)withLeadStatus(it,status,callbackAt)else it})
             selectedStatusLead=null
             refresh++
         }
@@ -789,6 +801,9 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
     val callerLeads=leads.filter{it.assignedTo==caller.id}
     val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Not Interested","Converted","Follow-up","Schedule Call Back")}
     val convertedCount=callerLeads.count{it.status=="Converted"}
+    val monthConverted=currentMonthConversions(callerLeads)
+    val targetRemaining=(caller.target-monthConverted).coerceAtLeast(0)
+    val targetProgress=if(caller.target>0)(monthConverted*100/caller.target).coerceAtMost(100) else 0
     val interestedCount=callerLeads.count{it.status=="Interested"}
     val callbackCount=callerLeads.count{it.status=="Schedule Call Back"}
     val connectRate=if(callerLeads.isEmpty())0 else connectedCount*100/callerLeads.size
@@ -796,7 +811,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
     Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
      Row(verticalAlignment=Alignment.CenterVertically){
       Column(Modifier.weight(1f)){Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink);Text((if(caller.active)"Active caller" else "Inactive caller")+" • Target: "+if(caller.target>0)caller.target.toString() else "Not set",fontSize=10.sp,color=if(caller.active)violet else muted)}
-      Text("$convertedCount converted",fontWeight=FontWeight.Bold,color=violet,fontSize=12.sp)
+      Column(horizontalAlignment=Alignment.End){Text("$convertedCount total converted",fontWeight=FontWeight.Bold,color=violet,fontSize=12.sp);Text(if(caller.target>0)"$monthConverted / ${caller.target} this month" else "Monthly target not set",fontSize=10.sp,color=muted)}
      }
      Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
       Stat("Assigned",callerLeads.size.toString(),Modifier.weight(1f))
@@ -807,7 +822,8 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
       Stat("Callbacks",callbackCount.toString(),Modifier.weight(1f))
       Stat("Connect rate","$connectRate%",Modifier.weight(1f))
       Stat("Conversion","$conversionRate%",Modifier.weight(1f))
-      Stat("Target hit",if(caller.target>0)"${convertedCount*100/caller.target}%" else "—",Modifier.weight(1f))
+      Stat("Month left",if(caller.target>0)targetRemaining.toString() else "—",Modifier.weight(1f))
+      Stat("Target hit",if(caller.target>0)"$targetProgress%" else "—",Modifier.weight(1f))
      }
     }
     if(caller!=activeCallers.last())Divider(color=lavender)
@@ -847,7 +863,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->change(users.map{if(it.id==selected!!.id)it.copy(permissions=perms)else it});selected=null;notice="Team Lead permissions saved on this device."}
  if(resetTarget!=null)ResetPasswordDialog(resetTarget!!,{resetTarget=null}){pw->change(users.map{if(it.id==resetTarget!!.id)it.copy(pass=hash(pw))else it});record("Reset password for account: ${resetTarget!!.name}");resetTarget=null;notice="Password reset on this device. Share the new password securely."}
  if(removeTarget!=null)AlertDialog(onDismissRequest={removeTarget=null},title={Text("Remove account?")},text={Text("This will remove ${removeTarget!!.name} from this device. They will no longer be able to log in here.")},confirmButton={TextButton(onClick={change(users.filterNot{it.id==removeTarget!!.id});record("Removed account: ${removeTarget!!.name}");removeTarget=null;notice="Account removed from this device."}){Text("Remove",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={removeTarget=null}){Text("Cancel")}})
- if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status,callbackAt->leads=leads.map{if(it.id==leadStatusTarget!!.id)it.copy(status=status,callbackAt=callbackAt)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
+ if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status,callbackAt->leads=leads.map{if(it.id==leadStatusTarget!!.id)withLeadStatus(it,status,callbackAt)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
  if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This will permanently remove "+deleteLeadTarget!!.name+" from this device.")},confirmButton={TextButton(onClick={leads=leads.filterNot{it.id==deleteLeadTarget!!.id};saveLeads(c,leads);record("Deleted lead: ${deleteLeadTarget!!.name}");deleteLeadTarget=null;notice="Lead deleted."}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
 
  if(showSecurity)AdminPasswordDialog(me,{showSecurity=false}){newPassword->change(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it});record("Admin changed own password");showSecurity=false;notice="Admin password updated successfully."}
