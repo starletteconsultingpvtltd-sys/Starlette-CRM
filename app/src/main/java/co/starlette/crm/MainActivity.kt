@@ -651,6 +651,42 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 }
             }
         }
+        if(canExportReports && canViewPerformance){
+            item{
+                OutlinedButton(onClick={
+                    val reportCallers=users.filter{it.role=="Caller" && assignments.any{a->a.userId==it.id}}
+                    val rows=reportCallers.map{caller->
+                        val callerLeads=leads.filter{it.assignedTo==caller.id}
+                        val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Converted","Not Interested","Follow-up","Schedule Call Back")}
+                        val converted=callerLeads.count{it.status=="Converted"}
+                        val monthConverted=currentMonthConversions(callerLeads)
+                        val remaining=(caller.target-monthConverted).coerceAtLeast(0)
+                        val achievement=if(caller.target>0)monthConverted*100/caller.target else 0
+                        listOf(caller.name,caller.id,if(caller.active)"Active" else "Inactive",callerLeads.size,connectedCount,callerLeads.count{it.status=="Interested"},callerLeads.count{it.status=="Follow-up"},callerLeads.count{it.status=="Schedule Call Back"},converted,if(callerLeads.isEmpty())0 else connectedCount*100/callerLeads.size,if(callerLeads.isEmpty())0 else converted*100/callerLeads.size,monthConverted,caller.target,remaining,achievement).joinToString(","){csvCell(it.toString())}
+                    }
+                    val csv=(listOf("Caller Name,Login ID,Account Status,Assigned Leads,Connected,Interested,Follow-ups,Callbacks,Total Converted,Connect Rate %,Conversion Rate %,This Month Converted,Monthly Target,Target Remaining,Target Achievement %")+rows).joinToString("\n")
+                    val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Team Caller Performance");putExtra(Intent.EXTRA_TEXT,csv)}
+                    c.startActivity(Intent.createChooser(send,"Share caller performance CSV"))
+                },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Caller Performance CSV")}
+            }
+        }
+        if(canExportReports && canViewProjectData){
+            item{
+                OutlinedButton(onClick={
+                    val rows=projects.map{project->
+                        val projectLeads=leads.filter{it.projectName==project.name}
+                        val assigned=projectLeads.count{it.assignedTo.isNotBlank()}
+                        val connectedCount=projectLeads.count{it.status in listOf("Connected","Interested","Converted","Not Interested","Follow-up","Schedule Call Back")}
+                        val converted=projectLeads.count{it.status=="Converted"}
+                        val projectCallers=assignments.filter{it.projectName==project.name}.map{it.userId}.distinct()
+                        listOf(project.name,project.client,project.status,projectLeads.size,assigned,projectLeads.size-assigned,connectedCount,projectLeads.count{it.status=="Interested"},projectLeads.count{it.status=="Follow-up"},projectLeads.count{it.status=="Schedule Call Back"},converted,if(projectLeads.isEmpty())0 else converted*100/projectLeads.size,projectCallers.size,projectCallers.count{id->users.any{it.id==id && it.active}}).joinToString(","){csvCell(it.toString())}
+                    }
+                    val csv=(listOf("Project,Client,Status,Total Leads,Assigned Leads,Unassigned Leads,Connected,Interested,Follow-ups,Callbacks,Converted,Conversion Rate %,Assigned Callers,Active Callers")+rows).joinToString("\n")
+                    val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Project Performance");putExtra(Intent.EXTRA_TEXT,csv)}
+                    c.startActivity(Intent.createChooser(send,"Share project performance CSV"))
+                },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Project Performance CSV")}
+            }
+        }
         if(canViewFollowUps){
             item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
             val followUpLeads=leads.filter{it.status=="Follow-up"}
