@@ -1243,7 +1243,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
-        }
     }
     if(showBulkFollowUpActions)BulkLeadActionsDialog(
         count=selectedVisibleFollowUps.size,
