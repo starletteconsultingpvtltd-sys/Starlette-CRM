@@ -90,6 +90,7 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         val keys=listOf("users","projects","assignments","leads","notices","audit")
         if(keys.any { backup.opt(it) !is JSONArray }) return false
         val attendance=backup.optJSONArray("attendance") ?: JSONArray()
+        val teams=backup.optJSONArray("teams") ?: JSONArray()
         if((0 until attendance.length()).any { index ->
             val item=attendance.optJSONObject(index) ?: return@any true
             item.opt("userId") !is String || item.opt("name") !is String ||
@@ -120,9 +121,12 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         if(!requiredStrings(leads,"id","name","phone","projectName","notes","status","assignedTo","callbackAt","convertedAt")) return false
         if(!requiredStrings(notices,"id","title","message","createdAt")) return false
         if(!requiredStrings(audit,"id","action","createdAt")) return false
+        if(!requiredStrings(teams,"id","name","leadId","projectName")) return false
         val userIds=(0 until users.length()).map { users.getJSONObject(it).getString("id") }
         val leadIds=(0 until leads.length()).map { leads.getJSONObject(it).getString("id") }
         val projectNames=(0 until projects.length()).map { projects.getJSONObject(it).getString("name").trim().lowercase() }
+        val teamIds=(0 until teams.length()).map { teams.getJSONObject(it).getString("id") }
+        if(teamIds.any { it.isBlank() } || teamIds.distinct().size!=teamIds.size) return false
         if(userIds.any{it.isBlank()} || userIds.distinct().size!=userIds.size) return false
         if(leadIds.any{it.isBlank()} || leadIds.distinct().size!=leadIds.size) return false
         if(projectNames.any{it.isBlank()} || projectNames.distinct().size!=projectNames.size) return false
@@ -150,6 +154,11 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
             val item=projects.getJSONObject(index)
             item.getString("name").trim().lowercase() to item
         }
+        if((0 until teams.length()).any { index ->
+            val team=teams.getJSONObject(index)
+            val lead=usersById[team.optString("leadId")]
+            team.optString("name").isBlank() || lead?.optString("role")!="Team Lead" || !projectsByName.containsKey(team.optString("projectName").trim().lowercase())
+        }) return false
         if((0 until projects.length()).any { index ->
             val project=projects.getJSONObject(index)
             val owner=project.optString("leadId")
