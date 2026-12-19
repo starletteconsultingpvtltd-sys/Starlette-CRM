@@ -1283,10 +1283,101 @@ private fun LeadDialog(projects:List<Project>,close:()->Unit,save:(String,String
  AlertDialog(onDismissRequest=close,title={Text("Add lead")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Lead name")},singleLine=true);OutlinedTextField(phone,{phone=it},label={Text("Phone number")},singleLine=true);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}};OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})}},confirmButton={Button(enabled=name.isNotBlank()&&phone.isNotBlank()&&project.isNotBlank(),onClick={save(name.trim(),phone.trim(),project,notes.trim())}){Text("Save lead")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
+private fun parseCsvRow(line:String):List<String> {
+    val fields=mutableListOf<String>()
+    val field=StringBuilder()
+    var quoted=false
+    var index=0
+    while(index<line.length) {
+        val ch=line[index]
+        if(ch=='"') {
+            if(quoted && index+1<line.length && line[index+1]=='"') {
+                field.append('"')
+                index++
+            } else {
+                quoted=!quoted
+            }
+        } else if(ch==',' && !quoted) {
+            fields.add(field.toString().trim())
+            field.setLength(0)
+        } else {
+            field.append(ch)
+        }
+        index++
+    }
+    fields.add(field.toString().trim())
+    return fields
+}
+
+private fun parseLeadImportRows(raw:String,project:String):Pair<List<CrmLead>,Int> {
+    val imported=mutableListOf<CrmLead>()
+    var invalid=0
+    raw.lineSequence().filter{it.isNotBlank()}.forEach { line ->
+        val parts=parseCsvRow(line)
+        if(parts.size>=2 && parts[0].equals("name",true) && parts[1].equals("phone",true)) {
+            return@forEach
+        }
+        if(parts.size>=2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+            imported.add(CrmLead(
+                java.util.UUID.randomUUID().toString(),
+                parts[0],
+                parts[1],
+                project,
+                parts.getOrElse(2){""}
+            ))
+        } else {
+            invalid++
+        }
+    }
+    return imported to invalid
+}
+
 @Composable
-private fun ImportLeadsDialog(projects:List<Project>,close:()->Unit,import:(List<CrmLead>)->Unit){
- var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")};var raw by remember{mutableStateOf("")};var expanded by remember{mutableStateOf(false)}
- AlertDialog(onDismissRequest=close,title={Text("Import leads from CSV")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Paste rows in this format: Name,Phone,Notes. Select the project once for all rows. A header row is optional.",fontSize=12.sp,color=muted);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}};OutlinedTextField(raw,{raw=it},label={Text("CSV data")},modifier=Modifier.fillMaxWidth().height(180.dp),minLines=5)}},confirmButton={Button(enabled=raw.isNotBlank()&&project.isNotBlank(),onClick={val rows=raw.lines().mapNotNull{line->val parts=line.split(",",limit=3).map{it.trim().trim('"')};if(parts.size>=2&&parts[0].isNotBlank()&&parts[1].isNotBlank()&&!parts[0].equals("name",true))CrmLead(java.util.UUID.randomUUID().toString(),parts[0],parts[1],project,parts.getOrElse(2){""})else null};import(rows)}){Text("Import")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+private fun ImportLeadsDialog(
+    projects:List<Project>,
+    close:()->Unit,
+    import:(List<CrmLead>)->Unit
+) {
+    var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")}
+    var raw by remember{mutableStateOf("")}
+    var expanded by remember{mutableStateOf(false)}
+    val parsed=remember(raw,project){parseLeadImportRows(raw,project)}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Import leads from CSV")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Paste CSV rows as Name,Phone,Notes. Quoted fields can contain commas; doubled quotes are supported. Header row is optional.",fontSize=12.sp,color=muted)
+                Box {
+                    OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()) {
+                        Text(project.ifBlank{"Select project"})
+                    }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                        projects.forEach { p ->
+                            DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value=raw,
+                    onValueChange={raw=it},
+                    label={Text("CSV data")},
+                    modifier=Modifier.fillMaxWidth().height(180.dp),
+                    minLines=5
+                )
+                Text("Valid rows: \${parsed.first.size}  •  Invalid rows: \${parsed.second}",fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=if(parsed.second>0)Color(0xFFD08A35) else violet)
+                if(parsed.first.isNotEmpty()) {
+                    Text("Preview: "+parsed.first.take(3).joinToString(" • "){"\${it.name} (\${it.phone})"},fontSize=11.sp,color=muted)
+                }
+            }
+        },
+        confirmButton={
+            Button(enabled=parsed.first.isNotEmpty()&&project.isNotBlank(),onClick={import(parsed.first)}) {
+                Text("Import \${parsed.first.size} leads")
+            }
+        },
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
 }
 
 @Composable
