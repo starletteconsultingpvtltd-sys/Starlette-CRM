@@ -460,7 +460,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
 private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var showPasswordChange by remember{mutableStateOf(false)}
-    var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
+    var selectedFollowUpCaller by remember{mutableStateOf("All callers")};var selectedFollowUpLeadIds by remember{mutableStateOf(setOf<String>())};var showBulkFollowUpActions by remember{mutableStateOf(false)}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedTargetCaller by remember{mutableStateOf<User?>(null)}
@@ -731,6 +731,18 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     leadingIcon={Icon(Icons.Default.Search,null)}
                 )
             }
+            if(searchedFollowUpLeads.isNotEmpty())item{
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("${selectedFollowUpLeadIds.intersect(searchedFollowUpLeads.map{it.id}.toSet()).size} selected",fontSize=12.sp,color=violet,modifier=Modifier.weight(1f))
+                    TextButton(onClick={selectedFollowUpLeadIds=if(searchedFollowUpLeads.all{it.id in selectedFollowUpLeadIds})selectedFollowUpLeadIds-searchedFollowUpLeads.map{it.id}.toSet() else selectedFollowUpLeadIds+searchedFollowUpLeads.map{it.id}}){Text("Select all")}
+                    TextButton(onClick={selectedFollowUpLeadIds=emptySet()}){Text("Clear")}
+                }
+            }
+            if(selectedFollowUpLeadIds.isNotEmpty()&&canReassignLeads)item{
+                Button(onClick={showBulkFollowUpActions=true},modifier=Modifier.fillMaxWidth()){
+                    Icon(Icons.Default.Groups,null);Spacer(Modifier.width(7.dp));Text("Bulk reassign / update (${selectedFollowUpLeadIds.size})")
+                }
+            }
             if(followUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No leads are currently marked for follow-up.",Modifier.padding(14.dp),color=muted)}}
             else if(searchedFollowUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(followUpSearch.isBlank()) "No follow-ups for "+selectedFollowUpCaller+"." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
             items(searchedFollowUpLeads.take(30)){lead->
@@ -738,6 +750,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
+                            Checkbox(checked=lead.id in selectedFollowUpLeadIds,onCheckedChange={checked->selectedFollowUpLeadIds=if(checked)selectedFollowUpLeadIds+lead.id else selectedFollowUpLeadIds-lead.id})
                             Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
                             Text("Follow-up",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                         }
@@ -788,6 +801,26 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
     }
+    if(showBulkFollowUpActions)BulkLeadActionsDialog(
+        count=selectedFollowUpLeadIds.size,
+        users=team,
+        close={showBulkFollowUpActions=false},
+        apply={callerId,status->
+            val chosenIds=selectedFollowUpLeadIds
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{lead->
+                if(lead.id in chosenIds){
+                    val changed=if(status=="No change")lead else withLeadStatus(lead,status,"")
+                    changed.copy(assignedTo=callerId)
+                }else lead
+            })
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"BULK FOLLOW-UP UPDATE • ${chosenIds.size} leads • caller ${callerId.ifBlank{"Unassigned"}} • status $status",stamp))+loadAudit(c))
+            selectedFollowUpLeadIds=emptySet()
+            showBulkFollowUpActions=false
+            refresh++
+        }
+    )
     selectedTargetCaller?.let{caller->
         CallerTargetDialog(caller,{selectedTargetCaller=null}){target->
             updateUsers(users.map{if(it.id==caller.id)it.copy(target=target)else it})
