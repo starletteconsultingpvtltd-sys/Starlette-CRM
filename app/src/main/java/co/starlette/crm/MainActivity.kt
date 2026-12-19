@@ -45,6 +45,26 @@ private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedP
 private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
 private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"))}}
 private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
+private fun createBackupJson(c:Context):String {
+    val prefs=c.getSharedPreferences("crm",0)
+    val keys=listOf("users","projects","assignments","leads","notices","audit")
+    val backup=JSONObject().put("app","STARLETTE_CRM").put("version",1).put("createdAt",System.currentTimeMillis())
+    keys.forEach { key -> backup.put(key,JSONArray(prefs.getString(key,"[]"))) }
+    return backup.toString(2)
+}
+private fun restoreBackupJson(c:Context,raw:String):Boolean {
+    return try {
+        val backup=JSONObject(raw)
+        if(backup.optString("app")!="STARLETTE_CRM" || backup.optInt("version")!=1) return false
+        val keys=listOf("users","projects","assignments","leads","notices","audit")
+        if(keys.any { backup.opt(it) !is JSONArray }) return false
+        val users=backup.getJSONArray("users")
+        if(users.length()==0 || (0 until users.length()).none { users.getJSONObject(it).optString("role")=="Admin" }) return false
+        val editor=c.getSharedPreferences("crm",0).edit()
+        keys.forEach { editor.putString(it,backup.getJSONArray(it).toString()) }
+        editor.commit()
+    } catch (_:Exception) { false }
+}
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
 private fun csvCell(value:String)="\""+value.replace("\"","\"\"")+"\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
@@ -79,12 +99,12 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  }
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
- var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)}
+ var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)};var showBackup by remember{mutableStateOf(false)}
  var audit by remember{mutableStateOf(loadAudit(c))};fun record(action:String){val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());audit=listOf(AuditEntry(System.currentTimeMillis().toString(),action,stamp))+audit;audit=audit.take(200);saveAudit(c,audit)}
  var projects by remember{mutableStateOf(loadProjects(c))};var notices by remember{mutableStateOf(loadNotices(c))};var showNotice by remember{mutableStateOf(false)};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var leadSearch by remember{mutableStateOf("")};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)}
  Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports","Updates","Activity").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;"Updates"->Icons.Default.Campaign;"Activity"->Icons.Default.History;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick={showSecurity=true}){Text("Security")};TextButton(onClick=logout){Text("Logout")}}}
+ item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick={showBackup=true}){Text("Backup")};TextButton(onClick={showSecurity=true}){Text("Security")};TextButton(onClick=logout){Text("Logout")}}}
  item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
  when(tab){
  "Dashboard"->{
@@ -160,6 +180,35 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 
  if(showSecurity)AdminPasswordDialog(me,{showSecurity=false}){newPassword->change(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it});record("Admin changed own password");showSecurity=false;notice="Admin password updated successfully."}
   if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
+}
+
+@Composable
+private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
+    var raw by remember{mutableStateOf("")}
+    var showRestore by remember{mutableStateOf(false)}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Data backup & restore")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Create a portable backup of this device's CRM records, or restore a previously saved backup.",fontSize=12.sp,color=muted)
+                Surface(color=lavender,shape=RoundedCornerShape(12.dp)){
+                    Column(Modifier.fillMaxWidth().padding(12.dp)){
+                        Text("Included in backup",fontWeight=FontWeight.SemiBold,color=ink)
+                        Text("Admin/team accounts, projects, caller assignments, leads, announcements and activity log.",fontSize=12.sp,color=muted)
+                    }
+                }
+                Button(onClick=export,modifier=Modifier.fillMaxWidth()){Text("Export backup")}
+                OutlinedButton(onClick={showRestore=!showRestore},modifier=Modifier.fillMaxWidth()){Text(if(showRestore)"Hide restore field" else "Restore from backup")}
+                if(showRestore){
+                    Text("Paste the complete JSON backup below. Restoring replaces the current local CRM data.",fontSize=11.sp,color=Color(0xFFD45B68))
+                    OutlinedTextField(raw,{raw=it},modifier=Modifier.fillMaxWidth().height(150.dp),label={Text("Backup JSON")},minLines=4)
+                }
+            }
+        },
+        confirmButton={if(showRestore)Button(enabled=raw.isNotBlank(),onClick={restore(raw.trim())}){Text("Restore data")}else TextButton(onClick=close){Text("Close")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
 }
 
 @Composable
