@@ -45,7 +45,7 @@ private fun loadAttendance(c:Context):List<AttendanceEntry>{
 }
 private fun saveAttendance(c:Context,rows:List<AttendanceEntry>){
     val a=JSONArray();rows.takeLast(1500).forEach{a.put(JSONObject().put("userId",it.userId).put("name",it.name).put("role",it.role).put("date",it.date).put("checkIn",it.checkIn).put("checkOut",it.checkOut).put("breakStart",it.breakStart).put("breakMs",it.breakMs))}
-    c.getSharedPreferences("crm",0).edit().putString("attendance",a.toString()).apply()
+    c.getSharedPreferences("crm",0).edit().putString("attendance",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)
 }
 private fun attendanceAction(c:Context,u:User,action:String){
     val rows=loadAttendance(c).toMutableList();val today=attendanceDate();val now=System.currentTimeMillis()
@@ -65,17 +65,17 @@ private fun attendanceAction(c:Context,u:User,action:String){
 private fun attendanceClock(value:Long):String=if(value<=0L)"—" else java.text.SimpleDateFormat("hh:mm a",java.util.Locale.getDefault()).format(java.util.Date(value))
 private fun attendanceDuration(ms:Long):String{val mins=(ms.coerceAtLeast(0L)/60000L);return "${mins/60}h ${mins%60}m"}
 private fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"),o.optString("leadId",""))}}
-private fun saveProjects(c:Context,p:List<Project>){val a=JSONArray();p.forEach{a.put(JSONObject().put("name",it.name).put("client",it.client).put("status",it.status).put("leadId",it.leadId))};c.getSharedPreferences("crm",0).edit().putString("projects",a.toString()).apply()}
+private fun saveProjects(c:Context,p:List<Project>){val a=JSONArray();p.forEach{a.put(JSONObject().put("name",it.name).put("client",it.client).put("status",it.status).put("leadId",it.leadId))};c.getSharedPreferences("crm",0).edit().putString("projects",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 private fun loadAssignments(c:Context):List<Assignment>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("assignments","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Assignment(o.getString("userId"),o.getString("leadId"),o.getString("projectName"),o.optString("teamId",""))}}
-private fun saveAssignments(c:Context,a:List<Assignment>){val j=JSONArray();a.forEach{j.put(JSONObject().put("userId",it.userId).put("leadId",it.leadId).put("projectName",it.projectName).put("teamId",it.teamId))};c.getSharedPreferences("crm",0).edit().putString("assignments",j.toString()).apply()}
+private fun saveAssignments(c:Context,a:List<Assignment>){val j=JSONArray();a.forEach{j.put(JSONObject().put("userId",it.userId).put("leadId",it.leadId).put("projectName",it.projectName).put("teamId",it.teamId))};c.getSharedPreferences("crm",0).edit().putString("assignments",j.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 private fun loadTeams(c:Context):List<Team>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("teams","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Team(o.getString("id"),o.getString("name"),o.getString("leadId"),o.getString("projectName"))}}
-private fun saveTeams(c:Context,rows:List<Team>){val a=JSONArray();rows.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("leadId",it.leadId).put("projectName",it.projectName))};c.getSharedPreferences("crm",0).edit().putString("teams",a.toString()).apply()}
+private fun saveTeams(c:Context,rows:List<Team>){val a=JSONArray();rows.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("leadId",it.leadId).put("projectName",it.projectName))};c.getSharedPreferences("crm",0).edit().putString("teams",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 private fun loadAudit(c:Context):List<AuditEntry>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("audit","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);AuditEntry(o.getString("id"),o.getString("action"),o.optString("createdAt"))}}
-private fun saveAudit(c:Context,entries:List<AuditEntry>){val a=JSONArray();entries.take(200).forEach{a.put(JSONObject().put("id",it.id).put("action",it.action).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("audit",a.toString()).apply()}
+private fun saveAudit(c:Context,entries:List<AuditEntry>){val a=JSONArray();entries.take(200).forEach{a.put(JSONObject().put("id",it.id).put("action",it.action).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("audit",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("notices","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);TeamNotice(o.getString("id"),o.getString("title"),o.getString("message"),o.optString("createdAt"),o.optString("audience","All"))}}
-private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt).put("audience",it.audience))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
+private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt).put("audience",it.audience))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"),o.optString("callbackAt"),o.optString("convertedAt"))}}
-private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt).put("convertedAt",it.convertedAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
+private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt).put("convertedAt",it.convertedAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 private fun createBackupJson(c:Context):String {
     val prefs=c.getSharedPreferences("crm",0)
     val keys=listOf("users","projects","assignments","leads","notices","audit","attendance","teams")
@@ -83,6 +83,28 @@ private fun createBackupJson(c:Context):String {
     keys.forEach { key -> backup.put(key,JSONArray(prefs.getString(key,"[]"))) }
     return backup.toString(2)
 }
+private object AdminCloudBackupScheduler {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pending: Runnable? = null
+
+    fun schedule(context: Context) {
+        val app = context.applicationContext
+        val session = app.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+        if (session.getString("crm_role", "") != "Admin") return
+        pending?.let { handler.removeCallbacks(it) }
+        val task = Runnable {
+            if (app.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).getString("crm_role", "") == "Admin") {
+                Thread {
+                    val error = SupabaseAuth.uploadAdminSnapshot(app, createBackupJson(app))
+                    if (error != null) android.util.Log.w("STARLETTE_CRM", "Automatic cloud backup failed: $error")
+                }.start()
+            }
+        }
+        pending = task
+        handler.postDelayed(task, 1800L)
+    }
+}
+
 private fun restoreBackupJson(c:Context,raw:String):Boolean {
     return try {
         val backup=JSONObject(raw)
@@ -339,7 +361,7 @@ private fun buildCallbackScheduleCsv(leads:List<CrmLead>,users:List<User>):Strin
     return out.toString()
 }
 private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true),run { val p=o.optJSONArray("permissions")?:JSONArray(); (0 until p.length()).map{p.getString(it)}.toSet() },o.optInt("target",0))}}
-private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active).put("permissions",JSONArray(it.permissions.toList())).put("target",it.target))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
+private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active).put("permissions",JSONArray(it.permissions.toList())).put("target",it.target))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)}
 
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=android.graphics.Color.rgb(247,246,252);window.navigationBarColor=android.graphics.Color.rgb(247,246,252);window.decorView.systemUiVisibility=0x2000 or 0x10;setContent{MaterialTheme(colorScheme=lightColorScheme(primary=violet,background=canvas,surface=Color.White,onSurface=ink)){App(this)}}}}
 @Composable private fun App(c:Context){
