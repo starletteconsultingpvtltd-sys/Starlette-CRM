@@ -183,11 +183,11 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
  else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
- else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all){logged=null}
+ else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Button(onClick={logged=null}){Text("Logout")}}
 }
 @Composable
-private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
+private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var search by remember{mutableStateOf("")}
     var selectedLeadFilter by remember{mutableStateOf("All statuses")}
@@ -199,6 +199,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var callbackTimingExpanded by remember{mutableStateOf(false)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
+    var showPasswordChange by remember{mutableStateOf(false)}
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
     val projectNames=assignments.map{it.projectName}.toSet()
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
@@ -230,6 +231,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     Text("CALLER WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                 }
                 TextButton(onClick={refresh++}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
+                TextButton(onClick={showPasswordChange=true}){Text("Security")}
                 TextButton(onClick=logout){Text("Logout")}
             }
             Spacer(Modifier.height(8.dp))
@@ -436,11 +438,18 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             refresh++
         }
     }
+    if(showPasswordChange) AccountPasswordDialog(me,{showPasswordChange=false}){newPassword->
+        updateUsers(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it})
+        val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+        saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"PASSWORD CHANGE • "+me.role+" • "+me.name,stamp))+loadAudit(c))
+        showPasswordChange=false
+    }
 }
 
 @Composable
 private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
+    var showPasswordChange by remember{mutableStateOf(false)}
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
@@ -802,6 +811,12 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
 @Composable private fun CallerTargetDialog(user:User,close:()->Unit,save:(Int)->Unit){
  var value by remember(user.id){mutableStateOf(if(user.target>0)user.target.toString() else "")}
  AlertDialog(onDismissRequest=close,title={Text("Set caller target")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(user.name+" • "+user.id,fontSize=12.sp,color=muted);OutlinedTextField(value,{value=it.filter{ch->ch.isDigit()}.take(6)},label={Text("Monthly conversion target")},singleLine=true,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number));Text("Enter the number of conversions expected for this caller.",fontSize=11.sp,color=muted)}},confirmButton={Button(onClick={val n=value.toIntOrNull();if(n!=null&&n>0)save(n)}){Text("Save target")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    if(showPasswordChange) AccountPasswordDialog(me,{showPasswordChange=false}){newPassword->
+        updateUsers(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it})
+        val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+        saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"PASSWORD CHANGE • "+me.role+" • "+me.name,stamp))+loadAudit(c))
+        showPasswordChange=false
+    }
 }
 @Composable private fun Auth(title:String,sub:String,button:String,setup:Boolean,error:String,submit:(String,String,String)->Unit){
  var name by remember{mutableStateOf("")};var id by remember{mutableStateOf("")};var pw by remember{mutableStateOf("")}
@@ -1129,6 +1144,20 @@ private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
         confirmButton={if(showRestore)Button(enabled=raw.isNotBlank(),onClick={restore(raw.trim())}){Text("Restore data")}else TextButton(onClick=close){Text("Close")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
     )
+}
+
+@Composable
+private fun AccountPasswordDialog(user:User,close:()->Unit,save:(String)->Unit){
+    var current by remember{mutableStateOf("")};var next by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
+    AlertDialog(onDismissRequest=close,title={Text("Account security")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Verify your current password before changing it.",fontSize=12.sp,color=muted)
+        OutlinedTextField(current,{current=it;error=""},label={Text("Current password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(next,{next=it;error=""},label={Text("New password (8+ characters)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(confirm,{confirm=it;error=""},label={Text("Confirm new password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        if(error.isNotBlank())Text(error,color=Color(0xFFD45B68),fontSize=12.sp)
+    }},confirmButton={Button(enabled=current.isNotBlank()&&next.length>=8&&confirm.isNotBlank(),onClick={
+        when{hash(current)!=user.pass->error="Current password is incorrect.";next!=confirm->error="New passwords do not match.";current==next->error="Choose a password different from the current one.";else->save(next)}
+    }){Text("Update password")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable
