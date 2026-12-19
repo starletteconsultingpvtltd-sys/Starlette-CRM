@@ -41,7 +41,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Firebase backend: managed versions via the Firebase BoM.
-    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation(platform("com.google.firebase:firebase-bom:34.5.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 }
