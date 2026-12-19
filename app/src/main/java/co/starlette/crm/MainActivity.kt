@@ -1022,23 +1022,6 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
  if(confirm.isNotEmpty()&&p!=confirm)Text("Passwords do not match.",color=Color(0xFFD45B68),fontSize=12.sp)
  }},confirmButton={Button(enabled=ready,onClick={create(n.trim(),r,cleanId,p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
-@Composable
-private fun CallerTargetDialog(user:User,close:()->Unit,save:(Int)->Unit){
-    var target by remember{mutableStateOf(if(user.target>0)user.target.toString() else "")}
-    val valid=target.toIntOrNull()?.let{it in 1..100000}==true
-    AlertDialog(
-        onDismissRequest=close,
-        title={Text("Monthly target • "+user.name)},
-        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Set this caller's monthly conversion target.",fontSize=12.sp,color=muted)
-            OutlinedTextField(value=target,onValueChange={value->target=value.filter{it.isDigit()}.take(6)},label={Text("Monthly conversion target")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            if(target.isNotBlank()&&!valid)Text("Enter a target between 1 and 100000.",fontSize=11.sp,color=Color(0xFFD45B68))
-        }},
-        confirmButton={Button(enabled=valid,onClick={save(target.toInt())}){Text("Save target")}},
-        dismissButton={TextButton(onClick=close){Text("Cancel")}}
-    )
-}
-
 @Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
 @Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
 
