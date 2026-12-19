@@ -188,7 +188,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         }
         item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         val followUpLeads=leads.filter{it.status=="Follow-up"}
-        val filteredFollowUpLeads=if(selectedFollowUpCaller=="All callers") followUpLeads else followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller}
+        val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Pending follow-ups",followUpLeads.size.toString(),Modifier.weight(1f))
