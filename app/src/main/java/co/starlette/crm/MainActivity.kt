@@ -86,8 +86,121 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
  else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all){logged=null}
- else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Text("Caller Panel is coming next.",color=muted);Button(onClick={logged=null}){Text("Logout")}}
+ else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all){logged=null}
+ else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Button(onClick={logged=null}){Text("Logout")}}
 }
+@Composable
+private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
+    var refresh by remember{mutableIntStateOf(0)}
+    var search by remember{mutableStateOf("")}
+    var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
+    var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
+    val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
+    val projectNames=assignments.map{it.projectName}.toSet()
+    val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
+    val leads=remember(refresh){loadLeads(c).filter{it.assignedTo==me.id && it.projectName in projectNames}}
+    val visibleLeads=leads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
+    val connected=leads.count{it.status in listOf("Connected","Interested","Converted")}
+    val followUps=leads.count{it.status=="Follow-up"}
+    val notices=remember(refresh){loadNotices(c).asReversed()}
+    LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("STARLETTE",fontSize=21.sp,fontWeight=FontWeight.ExtraBold,color=ink)
+                    Text("CALLER WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
+                }
+                TextButton(onClick={refresh++}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
+                TextButton(onClick=logout){Text("Logout")}
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
+            Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Assigned leads",leads.size.toString(),Modifier.weight(1f))
+                Stat("Connected",connected.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
+                Stat("Converted",leads.count{it.status=="Converted"}.toString(),Modifier.weight(1f))
+            }
+        }
+        item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(projects.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No projects assigned yet. Please contact your Team Lead.",Modifier.padding(14.dp),color=muted)}}
+        items(projects){project->
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(project.name,fontWeight=FontWeight.SemiBold,color=ink)
+                    Text(project.client,fontSize=11.sp,color=muted)
+                    Text(leads.count{it.projectName==project.name}.toString()+" leads assigned",fontSize=11.sp,color=violet)
+                }
+            }
+        }
+        item{Text("My Leads",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        item{
+            OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
+        }
+        if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
+        items(visibleLeads.take(100)){lead->
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
+                        Text(lead.status,fontSize=11.sp,color=violet,fontWeight=FontWeight.Bold)
+                    }
+                    Text(lead.phone,fontSize=13.sp,color=ink)
+                    Text(lead.projectName,fontSize=11.sp,color=muted)
+                    if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
+                        OutlinedButton(onClick={selectedStatusLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
+                            Icon(Icons.Default.Edit,null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Update status")
+                        }
+                        OutlinedButton(onClick={selectedNotesLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
+                            Icon(Icons.Default.EditNote,null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Edit notes")
+                        }
+                    }
+                }
+            }
+        }
+        item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(notices.isEmpty()) item{Text("No announcements yet.",fontSize=12.sp,color=muted)}
+        items(notices){notice->
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(notice.title,fontWeight=FontWeight.SemiBold,color=ink)
+                    Text(notice.message,fontSize=12.sp,color=muted)
+                    Text(notice.createdAt,fontSize=10.sp,color=violet)
+                }
+            }
+        }
+        item{Text("Note: Changes are saved to this device's local CRM data. Refresh to reload updated assignments.",fontSize=10.sp,color=muted)}
+    }
+    selectedStatusLead?.let{lead->
+        LeadStatusDialog(lead,{selectedStatusLead=null}){status->
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(status=status)else it})
+            selectedStatusLead=null
+            refresh++
+        }
+    }
+    selectedNotesLead?.let{lead->
+        LeadNotesDialog(lead,{selectedNotesLead=null}){notes->
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(notes=notes)else it})
+            selectedNotesLead=null
+            refresh++
+        }
+    }
+}
+
 @Composable
 private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
