@@ -179,7 +179,7 @@ private fun buildCallbackScheduleCsv(leads:List<CrmLead>,users:List<User>):Strin
         val caller=users.firstOrNull { it.id==lead.assignedTo }?.name ?: if(lead.assignedTo.isBlank()) "Unassigned" else lead.assignedTo
         val timing=if(isCallbackOverdue(lead.callbackAt)) "Overdue" else if(lead.callbackAt.substringBefore(" ")==java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())) "Today" else "Upcoming"
         val values=listOf(lead.name,lead.phone,lead.projectName,caller,lead.callbackAt.substringBefore(" "),lead.callbackAt.substringAfter(" ",""),timing)
-        out.append(values.joinToString(","){csvCell(it)}).append("\\n")
+        out.append(values.joinToString(","){csvCell(it)}).append("\n")
     }
     return out.toString()
 }
@@ -225,6 +225,10 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     val notConnected=leads.count{it.status=="Not Connected"}
     val interested=leads.count{it.status=="Interested"}
     val notInterested=leads.count{it.status=="Not Interested"}
+    val monthConverted=currentMonthConversions(leads)
+    val monthlyTarget=me.target
+    val targetProgress=if(monthlyTarget>0)(monthConverted*100/monthlyTarget).coerceAtMost(100) else 0
+    val targetRemaining=(monthlyTarget-monthConverted).coerceAtLeast(0)
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
     val overdueCallbacks=scheduledCallbacks.count{isCallbackOverdue(it.callbackAt)}
@@ -276,6 +280,15 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Interested",interested.toString(),Modifier.weight(1f))
                 Stat("Not Interested",notInterested.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("Monthly Conversion Target",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));Text(if(monthlyTarget>0) "$targetProgress%" else "Not set",fontWeight=FontWeight.Bold,color=violet)}
+                    if(monthlyTarget>0){LinearProgressIndicator(progress={targetProgress/100f},modifier=Modifier.fillMaxWidth(),color=violet,trackColor=lavender);Text("$monthConverted converted this month • $targetRemaining remaining of $monthlyTarget",fontSize=12.sp,color=muted)}else Text("Your Team Lead has not assigned a monthly conversion target yet.",fontSize=12.sp,color=muted)
+                    Button(onClick={val csv=buildLeadReportCsv(leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM - My Leads");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share my leads CSV"))},modifier=Modifier.fillMaxWidth(),enabled=leads.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export My Assigned Leads CSV")}
+                }
             }
         }
         item{
