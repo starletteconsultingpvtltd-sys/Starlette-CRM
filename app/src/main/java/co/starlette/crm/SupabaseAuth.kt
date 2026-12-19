@@ -160,6 +160,34 @@ internal object SupabaseAuth {
         }
     }
 
+
+    fun importLegacySnapshot(context: Context, snapshotJson: String): Pair<String?, String?> {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null)
+                ?: return null to "Admin session expired. Sign in again."
+            if (prefs.getString("crm_role", "") != "Admin") return null to "Only Admin can import CRM data."
+            val body = JSONObject().put("p_snapshot", JSONObject(snapshotJson))
+            val (status, response) = request(
+                "/rest/v1/rpc/admin_import_legacy_snapshot",
+                "POST",
+                access,
+                body.toString()
+            )
+            if (status !in 200..299) {
+                val json = JSONObject(response.ifBlank { "{}" })
+                return null to json.optString("message").ifBlank {
+                    json.optString("details").ifBlank { json.optString("hint").ifBlank { "Cloud import failed ($status)." } }
+                }
+            }
+            val result = JSONObject(response.ifBlank { "{}" })
+            val summary = "Imported • Projects ${result.optInt("projects")} • Teams ${result.optInt("teams")} • Leads ${result.optInt("leads")} • Assignments ${result.optInt("assignments")} • Skipped ${result.optInt("skipped")}"
+            summary to null
+        } catch (e: Exception) {
+            null to (e.message ?: "Network error while importing CRM data.")
+        }
+    }
+
     fun uploadAdminSnapshot(context: Context, snapshotJson: String): String? {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
