@@ -856,7 +856,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
  }
  }
- if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.equals(i,true)})notice="Login ID already exists." else{change(users+User(i,n,r,hash(p)));record("Created ${r} account: ${n} (${i})");notice="Account created on this device. Share credentials securely.";add=false}}
+ if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.trim().equals(i.trim(),true)})notice="Login ID already exists. Choose another ID." else{change(users+User(i.trim(),n.trim(),r,hash(p)));record("Created ${r} account: ${n} (${i})");notice="Account created on this device. Share credentials securely.";add=false}}
  if(showNotice)NoticeDialog({showNotice=false}){title,message->val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());notices=listOf(TeamNotice(System.currentTimeMillis().toString(),title,message,stamp))+notices;saveNotices(c,notices);record("Published announcement: ${title}");showNotice=false;notice="Announcement published on this device."}
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);record("Created project: ${name} for ${client}");showProject=false}}
  if(showLead)LeadDialog(projects,{showLead=false}){name,phone,project,notes->val candidate=CrmLead(System.currentTimeMillis().toString(),name,phone,project,notes);if(leads.any{leadDuplicateKey(it)==leadDuplicateKey(candidate)}){notice="This phone number already exists in the selected project."}else{leads=leads+candidate;saveLeads(c,leads);record("Added lead: ${name} to ${project}");showLead=false;notice="Lead added."}}
@@ -963,12 +963,22 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
  AlertDialog(onDismissRequest=close,title={Text("Permissions • "+user.name)},text={Column{Text("Only enabled permissions will be available to this Team Lead.",fontSize=12.sp,color=muted);Spacer(Modifier.height(8.dp));permissionOptions.forEach{p->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=p in selected,onCheckedChange={v->selected=if(v)selected+p else selected-p});Text(p,fontSize=13.sp)}}}},confirmButton={Button(onClick={save(selected)}){Text("Save permissions")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 @Composable private fun AddDialog(close:()->Unit,create:(String,String,String,String)->Unit){
- var n by remember{mutableStateOf("")};var r by remember{mutableStateOf("Caller")};var i by remember{mutableStateOf("")};var p by remember{mutableStateOf("")}
+ var n by remember{mutableStateOf("")};var r by remember{mutableStateOf("Caller")};var i by remember{mutableStateOf("")};var p by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
+ val cleanId=i.trim()
+ val validId=cleanId.length in 3..30&&cleanId.all{it.isLetterOrDigit()||it=='_'||it=='.'||it=='-'}
+ val ready=n.trim().length>=2&&validId&&p.length>=8&&p==confirm
  AlertDialog(onDismissRequest=close,title={Text("Create account")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
  OutlinedTextField(n,{n=it},label={Text("Full name")},singleLine=true)
  Row{FilterChip(r=="Team Lead",{r="Team Lead"},label={Text("Team Lead")});Spacer(Modifier.width(8.dp));FilterChip(r=="Caller",{r="Caller"},label={Text("Caller")})}
- OutlinedTextField(i,{i=it},label={Text("Login ID")},singleLine=true);OutlinedTextField(p,{p=it},label={Text("Temporary password (8+ chars)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
- }},confirmButton={Button(onClick={if(n.isNotBlank()&&i.isNotBlank()&&p.length>=8)create(n.trim(),r,i.trim(),p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+ OutlinedTextField(i,{i=it},label={Text("Login ID (3–30 characters)")},singleLine=true)
+ Text("Use letters, numbers, dot, underscore or hyphen.",fontSize=11.sp,color=muted)
+ OutlinedTextField(p,{p=it},label={Text("Temporary password (8+ chars)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+ OutlinedTextField(confirm,{confirm=it},label={Text("Confirm password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+ if(n.isNotBlank()&&n.trim().length<2)Text("Enter a name with at least 2 characters.",color=Color(0xFFD45B68),fontSize=12.sp)
+ if(i.isNotBlank()&&!validId)Text("Login ID must be 3–30 characters and use only letters, numbers, ., _ or -.",color=Color(0xFFD45B68),fontSize=12.sp)
+ if(p.isNotEmpty()&&p.length<8)Text("Password must be at least 8 characters.",color=Color(0xFFD45B68),fontSize=12.sp)
+ if(confirm.isNotEmpty()&&p!=confirm)Text("Passwords do not match.",color=Color(0xFFD45B68),fontSize=12.sp)
+ }},confirmButton={Button(enabled=ready,onClick={create(n.trim(),r,cleanId,p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 @Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
 @Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
