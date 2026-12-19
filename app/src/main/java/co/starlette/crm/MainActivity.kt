@@ -95,6 +95,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
+    var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
     var followUpSearch by remember{mutableStateOf("")}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
@@ -246,6 +247,12 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                             Text("Reassign")
                         }
                     }
+                    OutlinedButton(onClick={selectedNotesLead=lead},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=7.dp)){
+                        Icon(Icons.Default.EditNote,null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Edit notes")
+                    }
+                    }
                 }
             }
         }
@@ -276,6 +283,14 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(status=status)else it})
             selectedStatusLead=null
+            refresh++
+        }
+    }
+    selectedNotesLead?.let{lead->
+        LeadNotesDialog(lead,{selectedNotesLead=null}){notes->
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(notes=notes)else it})
+            selectedNotesLead=null
             refresh++
         }
     }
@@ -674,6 +689,31 @@ private fun ImportLeadsDialog(projects:List<Project>,close:()->Unit,import:(List
 private fun DistributeLeadsDialog(projects:List<Project>,close:()->Unit,distribute:(String)->Unit){
  var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")};var expanded by remember{mutableStateOf(false)}
  AlertDialog(onDismissRequest=close,title={Text("Distribute leads")},text={Column{Text("Unassigned leads will be distributed as evenly as possible among active callers assigned to this project.",fontSize=12.sp,color=muted);Spacer(Modifier.height(10.dp));Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()){Text(project.ifBlank{"Select project"})};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){projects.forEach{p->DropdownMenuItem(text={Text(p.name)},onClick={project=p.name;expanded=false})}}}}},confirmButton={Button(enabled=project.isNotBlank(),onClick={distribute(project)}){Text("Distribute")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+@Composable
+private fun LeadNotesDialog(lead:CrmLead,close:()->Unit,save:(String)->Unit){
+    var notes by remember{mutableStateOf(lead.notes)}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Edit lead notes")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink)
+                Text(lead.phone+" • "+lead.projectName,fontSize=12.sp,color=muted)
+                OutlinedTextField(
+                    value=notes,
+                    onValueChange={notes=it},
+                    modifier=Modifier.fillMaxWidth(),
+                    label={Text("Notes")},
+                    minLines=3,
+                    maxLines=6
+                )
+            }
+        },
+        confirmButton={Button(onClick={save(notes.trim())}){Text("Save notes")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
 }
 
 @Composable
