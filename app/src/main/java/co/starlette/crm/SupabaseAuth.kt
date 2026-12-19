@@ -97,6 +97,29 @@ internal object SupabaseAuth {
         }
     }
 
+
+    fun createAccount(context: Context, fullName: String, role: String, email: String, password: String): SupabaseLoginResult {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null)
+                ?: return SupabaseLoginResult(null, null, null, "Admin session expired. Please sign in again.")
+            val body = JSONObject().put("full_name", fullName.trim()).put("role", role).put("email", email.trim()).put("password", password).toString()
+            val (status, response) = request("/functions/v1/admin-create-user", "POST", access, body)
+            val json = JSONObject(response.ifBlank { "{}" })
+            if (status !in 200..299) {
+                val message = json.optString("error").ifBlank { json.optString("message", "Account creation failed ($status).") }
+                return SupabaseLoginResult(null, null, null, message)
+            }
+            val profile = json.optJSONObject("user") ?: return SupabaseLoginResult(null, null, null, "Server response did not include the created profile.")
+            val id = profile.optString("id")
+            if (id.isBlank()) return SupabaseLoginResult(null, null, null, "Created profile is missing its user ID.")
+            val created = User(id, profile.optString("full_name", fullName.trim()), profile.optString("role", role), "", profile.optBoolean("active", true), emptySet(), profile.optInt("target", 0))
+            SupabaseLoginResult(created, null, null, null)
+        } catch (e: Exception) {
+            SupabaseLoginResult(null, null, null, e.message ?: "Network error while creating account.")
+        }
+    }
+
     fun signOut(context: Context) {
         val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
         val token = prefs.getString("access_token", null)

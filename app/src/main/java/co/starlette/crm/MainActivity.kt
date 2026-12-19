@@ -1295,7 +1295,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
- var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)};var showBackup by remember{mutableStateOf(false)}
+ var creatingAccount by remember{mutableStateOf(false)};var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)};var showBackup by remember{mutableStateOf(false)}
  var audit by remember{mutableStateOf(loadAudit(c))};fun record(action:String){val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());audit=listOf(AuditEntry(System.currentTimeMillis().toString(),action,stamp))+audit;audit=audit.take(200);saveAudit(c,audit)}
  var teams by remember{mutableStateOf(loadTeams(c))};var showTeamCreate by remember{mutableStateOf(false)};var selectedTeamForCaller by remember{mutableStateOf<Team?>(null)};var projects by remember{mutableStateOf(loadProjects(c))};var notices by remember{mutableStateOf(loadNotices(c))};var showNotice by remember{mutableStateOf(false)};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var leadSearch by remember{mutableStateOf("")};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var targetEdit by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)};var adminCallbackSearch by remember{mutableStateOf("")};var adminCallbackTiming by remember{mutableStateOf("All dates")};var adminCallbackTimingExpanded by remember{mutableStateOf(false)};var leadStatusFilter by remember{mutableStateOf("All statuses")};var leadProjectFilter by remember{mutableStateOf("All projects")};var leadAssignmentFilter by remember{mutableStateOf("All assignments")};var leadAssignmentExpanded by remember{mutableStateOf(false)};var leadStatusExpanded by remember{mutableStateOf(false)};var leadProjectExpanded by remember{mutableStateOf(false)};var leadQualityFilter by remember{mutableStateOf("All records")};var leadQualityExpanded by remember{mutableStateOf(false)};var teamRoleFilter by remember{mutableStateOf("All roles")};var teamStatusFilter by remember{mutableStateOf("All accounts")};var teamRoleExpanded by remember{mutableStateOf(false)};var teamStatusExpanded by remember{mutableStateOf(false)};var projectSearch by remember{mutableStateOf("")};var projectStatusFilter by remember{mutableStateOf("All projects")};var projectStatusExpanded by remember{mutableStateOf(false)};var reportConversionPeriod by remember{mutableStateOf("All time")};var reportProjectFilter by remember{mutableStateOf("All projects")};var reportStatusFilter by remember{mutableStateOf("All statuses")};var reportProjectExpanded by remember{mutableStateOf(false)};var reportStatusExpanded by remember{mutableStateOf(false)};var reportConversionPeriodExpanded by remember{mutableStateOf(false)};var auditSearch by remember{mutableStateOf("")};var auditCategory by remember{mutableStateOf("All activity")};var auditCategoryExpanded by remember{mutableStateOf(false)};var selectedLeadIds by remember{mutableStateOf(setOf<String>())};var showBulkLeadActions by remember{mutableStateOf(false)};var confirmBulkDelete by remember{mutableStateOf(false)};var editLeadTarget by remember{mutableStateOf<CrmLead?>(null)};var editProjectTarget by remember{mutableStateOf<Project?>(null)};var showBulkTargetDialog by remember{mutableStateOf(false)};var bulkTargetInput by remember{mutableStateOf("")};var confirmClearAudit by remember{mutableStateOf(false)};var bulkAccountAction by remember{mutableStateOf("")}
  Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports","Updates","Activity").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;"Updates"->Icons.Default.Campaign;"Activity"->Icons.Default.History;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
@@ -1787,7 +1787,24 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  }
  }
  }
- if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.trim().equals(i.trim(),true)})notice="Login ID already exists. Choose another ID." else{change(users+User(i.trim(),n.trim(),r,hash(p)));record("Created ${r} account: ${n} (${i})");notice="Account created on this device. Share credentials securely.";add=false}}
+ if(add)AddDialog({add=false},creatingAccount,notice.takeIf{it.startsWith("Account creation failed:")}){n,r,email,p->
+     if(creatingAccount)return@AddDialog
+     creatingAccount=true
+     notice=""
+     Thread{
+         val result=SupabaseAuth.createAccount(c,n,r,email,p)
+         android.os.Handler(android.os.Looper.getMainLooper()).post{
+             creatingAccount=false
+             if(result.user!=null){
+                 val created=result.user
+                 change(users.filterNot{it.id==created.id}+created)
+                 record("Created Supabase \${r} account: \${n} (\${email})")
+                 notice="Account created in Supabase. The user can now sign in with this email and temporary password."
+                 add=false
+             }else notice="Account creation failed: "+(result.error?: "Unknown server error.")
+         }
+     }.start()
+ }
  if(showNotice)NoticeDialog({showNotice=false}){title,message,audience->val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());notices=listOf(TeamNotice(System.currentTimeMillis().toString(),title,message,stamp,audience))+notices;saveNotices(c,notices);record("Published ${audience} announcement: ${title}");showNotice=false;notice="Announcement published on this device for: ${audience}."}
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);record("Created project: ${name} for ${client}");showProject=false}}
  if(editProjectTarget!=null)EditProjectDialog(editProjectTarget!!,{editProjectTarget=null}){name,client->val oldName=editProjectTarget!!.name;if(projects.any{it.name!=oldName&&it.name.equals(name,true)})notice="Project name already exists." else{projects=projects.map{if(it.name==oldName)it.copy(name=name,client=client)else it};leads=leads.map{if(it.projectName==oldName)it.copy(projectName=name)else it};assignments=assignments.map{if(it.projectName==oldName)it.copy(projectName=name)else it};saveProjects(c,projects);saveLeads(c,leads);saveAssignments(c,assignments);record("Edited project: ${oldName} → ${name}; linked leads and assignments updated");editProjectTarget=null;notice="Project updated. Linked leads and caller assignments were kept."}}
@@ -2041,24 +2058,26 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
   if(available.isEmpty())Text("No unassigned active Caller accounts available. Create or free a Caller account first.",fontSize=11.sp,color=muted)
  }},confirmButton={Button(enabled=available.any{it.id==chosen},onClick={available.firstOrNull{it.id==chosen}?.let(save)}){Text("Add to team")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
-@Composable private fun AddDialog(close:()->Unit,create:(String,String,String,String)->Unit){
- var n by remember{mutableStateOf("")};var r by remember{mutableStateOf("Caller")};var i by remember{mutableStateOf("")};var p by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
- val cleanId=i.trim()
- val validId=cleanId.length in 3..30&&cleanId.all{it.isLetterOrDigit()||it=='_'||it=='.'||it=='-'}
- val ready=n.trim().length>=2&&validId&&p.length>=8&&p==confirm
- AlertDialog(onDismissRequest=close,title={Text("Create account")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
- OutlinedTextField(n,{n=it},label={Text("Full name")},singleLine=true)
- Row{FilterChip(r=="Team Lead",{r="Team Lead"},label={Text("Team Lead")});Spacer(Modifier.width(8.dp));FilterChip(r=="Caller",{r="Caller"},label={Text("Caller")})}
- OutlinedTextField(i,{i=it},label={Text("Login ID (3–30 characters)")},singleLine=true)
- Text("Use letters, numbers, dot, underscore or hyphen.",fontSize=11.sp,color=muted)
- OutlinedTextField(p,{p=it},label={Text("Temporary password (8+ chars)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
- OutlinedTextField(confirm,{confirm=it},label={Text("Confirm password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+@Composable private fun AddDialog(close:()->Unit,loading:Boolean,error:String?,create:(String,String,String,String)->Unit){
+ var n by remember{mutableStateOf("")};var r by remember{mutableStateOf("Caller")};var email by remember{mutableStateOf("")};var p by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
+ val cleanEmail=email.trim()
+ val validEmail=android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()
+ val ready=n.trim().length>=2&&validEmail&&p.length>=8&&p==confirm
+ AlertDialog(onDismissRequest={if(!loading)close()},title={Text("Create Supabase account")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+ OutlinedTextField(n,{n=it},label={Text("Full name")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!loading)
+ Row{FilterChip(r=="Team Lead",{r="Team Lead"},enabled=!loading,label={Text("Team Lead")});Spacer(Modifier.width(8.dp));FilterChip(r=="Caller",{r="Caller"},enabled=!loading,label={Text("Caller")})}
+ OutlinedTextField(email,{email=it},label={Text("Email address (login)")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!loading)
+ Text("This creates a real Supabase Auth login and CRM profile.",fontSize=11.sp,color=muted)
+ OutlinedTextField(p,{p=it},label={Text("Temporary password (8+ chars)")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!loading,visualTransformation=PasswordVisualTransformation())
+ OutlinedTextField(confirm,{confirm=it},label={Text("Confirm password")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!loading,visualTransformation=PasswordVisualTransformation())
  if(n.isNotBlank()&&n.trim().length<2)Text("Enter a name with at least 2 characters.",color=Color(0xFFD45B68),fontSize=12.sp)
- if(i.isNotBlank()&&!validId)Text("Login ID must be 3–30 characters and use only letters, numbers, ., _ or -.",color=Color(0xFFD45B68),fontSize=12.sp)
+ if(email.isNotBlank()&&!validEmail)Text("Enter a valid email address.",color=Color(0xFFD45B68),fontSize=12.sp)
  if(p.isNotEmpty()&&p.length<8)Text("Password must be at least 8 characters.",color=Color(0xFFD45B68),fontSize=12.sp)
  if(confirm.isNotEmpty()&&p!=confirm)Text("Passwords do not match.",color=Color(0xFFD45B68),fontSize=12.sp)
- }},confirmButton={Button(enabled=ready,onClick={create(n.trim(),r,cleanId,p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
-}
+ if(!error.isNullOrBlank())Text(error,color=Color(0xFFD45B68),fontSize=12.sp)
+ if(loading){CircularProgressIndicator(modifier=Modifier.size(24.dp),strokeWidth=2.dp);Text("Creating secure account…",fontSize=12.sp,color=violet)}
+ }},confirmButton={Button(enabled=ready&&!loading,onClick={create(n.trim(),r,cleanEmail,p)}){Text(if(loading)"Creating…" else "Create account")}},dismissButton={TextButton(enabled=!loading,onClick=close){Text("Cancel")}})
+ }
 @Composable
 private fun AttendanceCard(c:Context,me:User){
     var refresh by remember{mutableIntStateOf(0)}
