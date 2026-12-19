@@ -67,6 +67,10 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
     } catch (_:Exception) { false }
 }
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
+private fun isCallbackOverdue(value:String):Boolean {
+    val format=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ROOT).apply { isLenient=false }
+    return try { val parsed=format.parse(value); parsed!=null && parsed.time<System.currentTimeMillis() } catch (_:Exception) { false }
+}
 private fun isValidCallbackDate(value:String):Boolean {
     if(!value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return false
     val format=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).apply { isLenient=false }
@@ -128,11 +132,11 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val notInterested=leads.count{it.status=="Not Interested"}
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
-    val overdueCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()<todayCallbackDate}
-    val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate}
+    val overdueCallbacks=scheduledCallbacks.count{isCallbackOverdue(it.callbackAt)}
+    val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(it.callbackAt)}
     val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
     val searchedCallbacks=scheduledCallbacks.filter{it.name.contains(callbackSearch.trim(),true)||it.phone.contains(callbackSearch.trim(),true)||it.projectName.contains(callbackSearch.trim(),true)}
-    val visibleCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->lead.callbackAt.substringBefore(" ").trim()<todayCallbackDate;"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate;"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
+    val visibleCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->isCallbackOverdue(lead.callbackAt);"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(lead.callbackAt);"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -212,8 +216,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
                         Text(callback.phone,fontSize=12.sp,color=muted)
                         Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
-                        Surface(color=when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
-                            Text(when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
+                        Surface(color=when{isCallbackOverdue(callback.callbackAt)->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
+                            Text(when{isCallbackOverdue(callback.callbackAt)->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
                         }
                         Text(callback.projectName,fontSize=10.sp,color=muted)
                     }
@@ -373,12 +377,12 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
-    val overdueCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()<todayCallbackDate}
-    val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate}
+    val overdueCallbacks=scheduledCallbacks.count{isCallbackOverdue(it.callbackAt)}
+    val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(it.callbackAt)}
     val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
     val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedCallbackCaller}}
     val searchedCallbacks=callerFilteredCallbacks.filter{lead->lead.name.contains(callbackSearch.trim(),true)||lead.phone.contains(callbackSearch.trim(),true)||lead.projectName.contains(callbackSearch.trim(),true)}
-    val timingFilteredCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->lead.callbackAt.substringBefore(" ").trim()<todayCallbackDate;"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate;"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
+    val timingFilteredCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->isCallbackOverdue(lead.callbackAt);"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(lead.callbackAt);"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -509,8 +513,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
                         Text(callback.phone,fontSize=12.sp,color=muted)
                         Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
-                        Surface(color=when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
-                            Text(when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
+                        Surface(color=when{isCallbackOverdue(callback.callbackAt)->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
+                            Text(when{isCallbackOverdue(callback.callbackAt)->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
                         }
                         Text("Caller: "+(team.firstOrNull{it.id==callback.assignedTo}?.name ?: "Unassigned")+" • "+callback.projectName,fontSize=10.sp,color=muted)
                     }
