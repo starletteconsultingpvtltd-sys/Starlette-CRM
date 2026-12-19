@@ -1250,6 +1250,8 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){Text(caller.name,Modifier.weight(1f),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=ink);Text(if(target<=0)"Not set" else if(done>=target)"Achieved" else "In progress",fontSize=10.sp,color=if(target>0&&done>=target)Color(0xFF26845B) else violet)}
  Text(if(target>0)"$done / $target conversions • $percent% • ${(target-done).coerceAtLeast(0)} remaining" else "$done conversions • target not set",fontSize=10.sp,color=muted)
+ LinearProgressIndicator(progress={if(target>0)(done.toFloat()/target).coerceIn(0f,1f) else 0f},modifier=Modifier.fillMaxWidth(),color=violet,trackColor=Color(0xFFEDE8FA))
+ TextButton(onClick={targetEdit=caller}){Text(if(target>0)"Edit caller target" else "Set caller target",fontSize=11.sp)}
  }
  }
  }
