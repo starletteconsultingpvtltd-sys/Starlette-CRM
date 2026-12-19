@@ -112,6 +112,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val followUps=leads.count{it.status=="Follow-up"}
     val attempted=leads.count{it.status=="Attempted"}
     val notConnected=leads.count{it.status=="Not Connected"}
+    val interested=leads.count{it.status=="Interested"}
+    val notInterested=leads.count{it.status=="Not Interested"}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -143,6 +145,12 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Attempted",attempted.toString(),Modifier.weight(1f))
                 Stat("Not Connected",notConnected.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Interested",interested.toString(),Modifier.weight(1f))
+                Stat("Not Interested",notInterested.toString(),Modifier.weight(1f))
             }
         }
         item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
