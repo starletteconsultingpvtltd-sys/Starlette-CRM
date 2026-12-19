@@ -1985,12 +1985,15 @@ private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
     val preview=remember(raw){
         try {
             val data=JSONObject(raw.trim())
-            val keys=listOf("users","projects","assignments","leads","notices","audit")
-            val valid=data.optString("app")=="STARLETTE_CRM" && data.optInt("version")==1 && keys.all{data.opt(it) is JSONArray}
-            if(valid) keys.associateWith{data.getJSONArray(it).length()} else emptyMap()
+            val requiredKeys=listOf("users","projects","assignments","leads","notices","audit")
+            val optionalKeys=listOf("attendance","teams")
+            val valid=data.optString("app")=="STARLETTE_CRM" && data.optInt("version")==1 &&
+                requiredKeys.all{data.opt(it) is JSONArray} &&
+                optionalKeys.all{!data.has(it) || data.opt(it) is JSONArray}
+            if(valid) (requiredKeys+optionalKeys).associateWith{data.optJSONArray(it)?.length() ?: 0} else emptyMap()
         } catch(_:Exception){ emptyMap() }
     }
-    val previewValid=preview.size==6 && raw.isNotBlank()
+    val previewValid=preview.size==8 && raw.isNotBlank()
     AlertDialog(
         onDismissRequest=close,
         title={Text("Data backup & restore")},
@@ -2000,7 +2003,7 @@ private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
                 Surface(color=lavender,shape=RoundedCornerShape(12.dp)){
                     Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text("Included in backup",fontWeight=FontWeight.SemiBold,color=ink)
-                        Text("Accounts, projects, caller assignments, leads, announcements and activity log.",fontSize=12.sp,color=muted)
+                        Text("Accounts, projects, teams, caller assignments, leads, announcements, attendance and activity log.",fontSize=12.sp,color=muted)
                         Text("Keep backup files private: they may contain account login details and customer phone numbers.",fontSize=11.sp,color=Color(0xFFD45B68))
                     }
                 }
@@ -2013,7 +2016,8 @@ private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
                         if(previewValid){
                             Text("Backup preview • Version 1",fontWeight=FontWeight.SemiBold,color=ink)
                             Text("Accounts: ${preview["users"]}  •  Projects: ${preview["projects"]}  •  Assignments: ${preview["assignments"]}",fontSize=11.sp,color=muted)
-                            Text("Leads: ${preview["leads"]}  •  Announcements: ${preview["notices"]}  •  Activity: ${preview["audit"]}",fontSize=11.sp,color=muted)
+                            Text("Leads: ${preview["leads"]}  •  Announcements: ${preview["notices"]}  •  Attendance: ${preview["attendance"]}  •  Teams: ${preview["teams"]}",fontSize=11.sp,color=muted)
+                            Text("Activity records: ${preview["audit"]}",fontSize=11.sp,color=muted)
                         }else Text("Backup format not recognised. Check that the complete STARLETTE_CRM JSON is pasted.",fontSize=11.sp,color=Color(0xFFD45B68))
                     }
                 }
@@ -2025,7 +2029,7 @@ private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
     if(confirmRestore)AlertDialog(
         onDismissRequest={confirmRestore=false},
         title={Text("Replace current CRM data?")},
-        text={Text("You are about to replace all locally stored accounts, projects, assignments, leads, announcements and activity records with this backup. This cannot be undone. Export your current data first if needed.")},
+        text={Text("You are about to replace locally stored accounts, projects, teams, assignments, leads, announcements, attendance and activity records with this backup. Older backups without team or attendance data remain supported. This cannot be undone. Export your current data first if needed.")},
         confirmButton={TextButton(onClick={confirmRestore=false;restore(raw.trim())}){Text("Confirm restore",color=Color(0xFFD45B68))}},
         dismissButton={TextButton(onClick={confirmRestore=false}){Text("Go back")}}
     )
