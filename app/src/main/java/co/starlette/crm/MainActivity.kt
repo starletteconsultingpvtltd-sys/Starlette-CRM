@@ -574,6 +574,9 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         }
         if(callerSection=="Projects"){
+        }
+        if(teamLeadSection=="Teams"){
+        if(canViewProjectData){
         item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(projects.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No projects assigned yet. Please contact your Team Lead.",Modifier.padding(14.dp),color=muted)}}
         items(projects){project->
@@ -717,6 +720,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         }
         if(callerSection=="Updates"){
+        }
+        if(teamLeadSection=="Updates"){
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Text("No announcements yet.",fontSize=12.sp,color=muted)}
         items(notices){notice->
@@ -799,6 +804,7 @@ private fun CallerBulkStatusDialog(count:Int,close:()->Unit,apply:(String)->Unit
 @Composable
 private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
+    var teamLeadSection by remember{mutableStateOf("Overview")}
     var showPasswordChange by remember{mutableStateOf(false)}
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")};var selectedFollowUpLeadIds by remember{mutableStateOf(setOf<String>())};var showBulkFollowUpActions by remember{mutableStateOf(false)}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
@@ -852,7 +858,16 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             Spacer(Modifier.height(8.dp))
             Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your projects, teams and caller performance",fontSize=12.sp,color=muted)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(1.dp)){
+                listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->
+                    TextButton(onClick={teamLeadSection=section},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=0.dp,vertical=4.dp)){
+                        Text(section,fontSize=9.sp,fontWeight=if(teamLeadSection==section)FontWeight.Bold else FontWeight.Normal,color=if(teamLeadSection==section)violet else muted,maxLines=1)
+                    }
+                }
+            }
         }
+        if(teamLeadSection=="Overview"){
         item{AttendanceCard(c,me)}
         if(canViewPerformance){ item{TeamAttendanceOverview(c,team)} }
         if(canViewProjectData){
@@ -918,7 +933,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 }
             }
         }
-        if(canViewPerformance){
+        }
+        }
+        if(teamLeadSection=="Reports" && canViewPerformance){
             item{Text("Caller Performance",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
             if(team.isEmpty()) item{Text("Caller performance will appear when callers are assigned.",fontSize=12.sp,color=muted)}
             items(team){caller->
@@ -1008,6 +1025,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     }
                 }
             }
+        }
+        if(teamLeadSection=="Callbacks"){
             item{
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
@@ -1064,7 +1083,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
     
         }
-        if(canExportReports){
+        }
+        if(teamLeadSection=="Reports" && canExportReports){
             item{
                 Button(onClick={
                     val csv=buildLeadReportCsv(leads,users)
@@ -1117,7 +1137,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Project Performance CSV")}
             }
         }
-        if(canViewFollowUps){
+        }
+        if(teamLeadSection=="Follow-ups" && canViewFollowUps){
             item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
             fun exportFollowUps(rows:List<CrmLead>,subject:String){
                 val csvRows=rows.map{lead->listOf(lead.name,lead.phone,lead.projectName,team.firstOrNull{it.id==lead.assignedTo}?.name?:"Unassigned",lead.status,lead.notes).joinToString(","){csvCell(it)}}
@@ -1227,6 +1248,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
+        }
     }
     if(showBulkFollowUpActions)BulkLeadActionsDialog(
         count=selectedVisibleFollowUps.size,
