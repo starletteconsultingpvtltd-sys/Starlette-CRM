@@ -774,6 +774,41 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Total leads",leads.size.toString(),Modifier.weight(1f));Stat("Assigned",leads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f));Stat("Unassigned",leads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))}}
  item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Lead status breakdown",fontWeight=FontWeight.SemiBold,color=ink);val statusNames=listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid");statusNames.forEach{status->Row(verticalAlignment=Alignment.CenterVertically){Text(status,color=muted,fontSize=12.sp,modifier=Modifier.weight(1f));Text(leads.count{it.status==status}.toString(),fontWeight=FontWeight.Bold,color=ink)}}}}}
  item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Project-wise lead summary",fontWeight=FontWeight.SemiBold,color=ink);if(projects.isEmpty())Text("No projects created yet.",color=muted,fontSize=12.sp);projects.forEach{project->val projectLeads=leads.filter{it.projectName==project.name};Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(project.name,fontWeight=FontWeight.Medium,color=ink);Text(project.client,fontSize=11.sp,color=muted)};Column(horizontalAlignment=Alignment.End){Text(projectLeads.size.toString()+" leads",fontWeight=FontWeight.SemiBold,color=ink);Text(projectLeads.count{it.assignedTo.isNotBlank()}.toString()+" assigned",fontSize=11.sp,color=violet)}}}}}}
+ item{
+ Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){
+  Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+   Text("Caller-wise Performance",fontWeight=FontWeight.SemiBold,color=ink,fontSize=16.sp)
+   val activeCallers=users.filter{it.role=="Caller"}
+   if(activeCallers.isEmpty())Text("No caller accounts created yet.",fontSize=12.sp,color=muted)
+   activeCallers.forEach{caller->
+    val callerLeads=leads.filter{it.assignedTo==caller.id}
+    val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Not Interested","Converted","Follow-up","Schedule Call Back")}
+    val convertedCount=callerLeads.count{it.status=="Converted"}
+    val interestedCount=callerLeads.count{it.status=="Interested"}
+    val callbackCount=callerLeads.count{it.status=="Schedule Call Back"}
+    val connectRate=if(callerLeads.isEmpty())0 else connectedCount*100/callerLeads.size
+    val conversionRate=if(callerLeads.isEmpty())0 else convertedCount*100/callerLeads.size
+    Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically){
+      Column(Modifier.weight(1f)){Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink);Text(if(caller.active)"Active caller" else "Inactive caller",fontSize=10.sp,color=if(caller.active)violet else muted)}
+      Text("$convertedCount converted",fontWeight=FontWeight.Bold,color=violet,fontSize=12.sp)
+     }
+     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      Stat("Assigned",callerLeads.size.toString(),Modifier.weight(1f))
+      Stat("Connected",connectedCount.toString(),Modifier.weight(1f))
+      Stat("Interested",interestedCount.toString(),Modifier.weight(1f))
+     }
+     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      Stat("Callbacks",callbackCount.toString(),Modifier.weight(1f))
+      Stat("Connect rate","$connectRate%",Modifier.weight(1f))
+      Stat("Conversion","$conversionRate%",Modifier.weight(1f))
+     }
+    }
+    if(caller!=activeCallers.last())Divider(color=lavender)
+   }
+  }
+ }
+ }
  item{Button(onClick={val csv=buildLeadReportCsv(leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Lead Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share lead report"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export / Share Lead CSV")}}
  item{Text("Report data is based on leads currently saved on this device. Calling time, attendance and caller productivity reports will be added with those tracking features.",fontSize=11.sp,color=muted)}
  }
