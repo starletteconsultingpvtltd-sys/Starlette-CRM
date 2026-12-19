@@ -1892,7 +1892,7 @@ private fun AttendanceOverview(c:Context,users:List<User>){
     val today=remember(refresh){loadAttendance(c).filter{it.date==attendanceDate()}.sortedByDescending{it.checkIn}}
     Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){Text("Today's Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")}}
+            Row(verticalAlignment=Alignment.CenterVertically){Text("Today's Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")};TextButton(onClick={shareAttendanceCsv(c,loadAttendance(c))){Text("Export CSV")}}
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Checked in",today.count{it.checkOut==0L}.toString(),Modifier.weight(1f));Stat("On break",today.count{it.breakStart>0L}.toString(),Modifier.weight(1f));Stat("Completed",today.count{it.checkOut>0L}.toString(),Modifier.weight(1f))}
             if(today.isEmpty())Text("No attendance recorded yet today.",fontSize=12.sp,color=muted)
             today.forEach{entry->
@@ -1927,6 +1927,19 @@ private fun TeamAttendanceOverview(c:Context,team:List<User>){
     }
 }
 
+private fun shareAttendanceCsv(c:Context,rows:List<AttendanceEntry>){
+    fun csvCell(value:String):String = "\"" + value.replace("\"","\"\"") + "\""
+    val csv=buildString {
+        append("Name,Role,Date,Check In,Check Out,Break Minutes,Status\n")
+        rows.sortedByDescending{it.checkIn}.forEach{entry->
+            val status=when{entry.checkOut>0L->"Checked out";entry.breakStart>0L->"On break";else->"Working"}
+            append(listOf(csvCell(entry.name),csvCell(entry.role),csvCell(entry.date),csvCell(attendanceClock(entry.checkIn)),csvCell(attendanceClock(entry.checkOut)),(entry.breakMs/60000L).toString(),csvCell(status)).joinToString(","))
+            append("\n")
+        }
+    }
+    val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply{type="text/csv";putExtra(android.content.Intent.EXTRA_SUBJECT,"STARLETTE Attendance Export");putExtra(android.content.Intent.EXTRA_TEXT,csv)}
+    c.startActivity(android.content.Intent.createChooser(intent,"Share attendance CSV"))
+}
 @Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
 @Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
 
