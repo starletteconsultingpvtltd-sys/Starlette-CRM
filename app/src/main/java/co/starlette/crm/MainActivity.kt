@@ -1024,6 +1024,15 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This will permanently remove "+deleteLeadTarget!!.name+" from this device.")},confirmButton={TextButton(onClick={leads=leads.filterNot{it.id==deleteLeadTarget!!.id};saveLeads(c,leads);record("Deleted lead: ${deleteLeadTarget!!.name}");deleteLeadTarget=null;notice="Lead deleted."}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
 
  if(showSecurity)AdminPasswordDialog(me,{showSecurity=false}){newPassword->change(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it});record("Admin changed own password");showSecurity=false;notice="Admin password updated successfully."}
+ if(showBackup)BackupDialog({showBackup=false},{raw->
+     if(restoreBackupJson(c,raw)){
+         change(load(c));projects=loadProjects(c);assignments=loadAssignments(c);leads=loadLeads(c);notices=loadNotices(c);audit=loadAudit(c)
+         record("Restored CRM backup");showBackup=false;notice="Backup restored successfully. CRM data has been refreshed."
+     }else{notice="Backup invalid or unsupported. No data was changed."}
+ }){
+     val send=Intent(Intent.ACTION_SEND).apply{type="application/json";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Backup");putExtra(Intent.EXTRA_TEXT,createBackupJson(c))}
+     c.startActivity(Intent.createChooser(send,"Export STARLETTE CRM backup"))
+ }
   if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
 }
 
