@@ -91,6 +91,8 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 @Composable
 private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
+    var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
+    var followUpFilterExpanded by remember{mutableStateOf(false)}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -185,8 +187,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         }
         item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         val followUpLeads=leads.filter{it.status=="Follow-up"}
-        var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
-        var followUpFilterExpanded by remember{mutableStateOf(false)}
         val filteredFollowUpLeads=if(selectedFollowUpCaller=="All callers") followUpLeads else followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller}
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
