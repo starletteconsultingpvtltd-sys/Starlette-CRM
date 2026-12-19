@@ -746,6 +746,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)withLeadStatus(it,status,callbackAt)else it})
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER STATUS UPDATE • ${lead.name} • $status${if(callbackAt.isNotBlank())" • $callbackAt" else ""} • ${me.name}",stamp))+loadAudit(c))
             selectedStatusLead=null
             refresh++
         }
@@ -754,6 +756,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         LeadNotesDialog(lead,{selectedNotesLead=null}){notes->
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(notes=notes)else it})
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER NOTES UPDATED • ${lead.name} • ${me.name}",stamp))+loadAudit(c))
             selectedNotesLead=null
             refresh++
         }
