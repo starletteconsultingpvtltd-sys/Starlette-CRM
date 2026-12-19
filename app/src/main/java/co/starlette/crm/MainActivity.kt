@@ -811,12 +811,6 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
 @Composable private fun CallerTargetDialog(user:User,close:()->Unit,save:(Int)->Unit){
  var value by remember(user.id){mutableStateOf(if(user.target>0)user.target.toString() else "")}
  AlertDialog(onDismissRequest=close,title={Text("Set caller target")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(user.name+" • "+user.id,fontSize=12.sp,color=muted);OutlinedTextField(value,{value=it.filter{ch->ch.isDigit()}.take(6)},label={Text("Monthly conversion target")},singleLine=true,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number));Text("Enter the number of conversions expected for this caller.",fontSize=11.sp,color=muted)}},confirmButton={Button(onClick={val n=value.toIntOrNull();if(n!=null&&n>0)save(n)}){Text("Save target")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
-    if(showPasswordChange) AccountPasswordDialog(me,{showPasswordChange=false}){newPassword->
-        updateUsers(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it})
-        val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
-        saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"PASSWORD CHANGE • "+me.role+" • "+me.name,stamp))+loadAudit(c))
-        showPasswordChange=false
-    }
 }
 @Composable private fun Auth(title:String,sub:String,button:String,setup:Boolean,error:String,submit:(String,String,String)->Unit){
  var name by remember{mutableStateOf("")};var id by remember{mutableStateOf("")};var pw by remember{mutableStateOf("")}
@@ -828,6 +822,12 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  Spacer(Modifier.height(10.dp));OutlinedTextField(pw,{pw=it},label={Text("Password")},modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation())
  if(error.isNotBlank())Text(error,color=Color.Red,fontSize=12.sp);Spacer(Modifier.height(18.dp));Button(onClick={submit(name,id,pw)},modifier=Modifier.fillMaxWidth().height(52.dp)){Text(button)}
  }
+    if(showPasswordChange) AccountPasswordDialog(me,{showPasswordChange=false}){newPassword->
+        updateUsers(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it})
+        val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+        saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"PASSWORD CHANGE • "+me.role+" • "+me.name,stamp))+loadAudit(c))
+        showPasswordChange=false
+    }
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
  var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)};var showBackup by remember{mutableStateOf(false)}
