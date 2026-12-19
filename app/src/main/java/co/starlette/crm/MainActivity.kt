@@ -96,13 +96,15 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var search by remember{mutableStateOf("")}
     var selectedLeadFilter by remember{mutableStateOf("All statuses")}
     var leadFilterExpanded by remember{mutableStateOf(false)}
+    var selectedProjectFilter by remember{mutableStateOf("All projects")}
+    var projectFilterExpanded by remember{mutableStateOf(false)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
     val projectNames=assignments.map{it.projectName}.toSet()
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
     val leads=remember(refresh){loadLeads(c).filter{it.assignedTo==me.id && it.projectName in projectNames}}
-    val filteredLeads=leads.filter{selectedLeadFilter=="All statuses" || it.status==selectedLeadFilter}
+    val filteredLeads=leads.filter{(selectedLeadFilter=="All statuses" || it.status==selectedLeadFilter) && (selectedProjectFilter=="All projects" || it.projectName==selectedProjectFilter)}
     val visibleLeads=filteredLeads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
     val priorityOrder=listOf("Follow-up","New","Attempted","Not Connected")
     val orderedVisibleLeads=visibleLeads.sortedBy{lead->priorityOrder.indexOf(lead.status).let{if(it<0)priorityOrder.size else it}}
@@ -160,6 +162,20 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 DropdownMenu(expanded=leadFilterExpanded,onDismissRequest={leadFilterExpanded=false}) {
                     (listOf("All statuses","New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")).forEach { status ->
                         DropdownMenuItem(text={Text(status)},onClick={selectedLeadFilter=status;leadFilterExpanded=false})
+                    }
+                }
+            }
+        }
+        item{
+            Box {
+                OutlinedButton(onClick={projectFilterExpanded=true},modifier=Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FolderOpen,null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Project: $selectedProjectFilter")
+                }
+                DropdownMenu(expanded=projectFilterExpanded,onDismissRequest={projectFilterExpanded=false}) {
+                    (listOf("All projects")+projects.map{it.name}.distinct().sorted()).forEach { projectName ->
+                        DropdownMenuItem(text={Text(projectName)},onClick={selectedProjectFilter=projectName;projectFilterExpanded=false})
                     }
                 }
             }
