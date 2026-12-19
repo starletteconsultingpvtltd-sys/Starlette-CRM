@@ -734,7 +734,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         apply={status->
             val chosenIds=selectedCallerLeadIds.intersect(visibleLeads.map{it.id}.toSet())
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{lead->if(lead.id in chosenIds&&lead.assignedTo==me.id)withLeadStatus(lead,status,"")else lead})
+            saveLeads(c,allLeads.map{lead->if(lead.id in chosenIds&&lead.assignedTo==me.id)withLeadStatus(lead,status,lead.callbackAt)else lead})
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER BULK STATUS UPDATE • ${chosenIds.size} leads • $status • ${me.name}",stamp))+loadAudit(c))
             selectedCallerLeadIds=emptySet()
