@@ -359,7 +359,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
                 err=""
                 Thread {
                     val result=SupabaseAuth.signIn(c,email,password)
-                    runOnUiThread {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
                         signingIn=false
                         val account=result.user
                         if(account==null) {
