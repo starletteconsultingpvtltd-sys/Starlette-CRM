@@ -75,7 +75,7 @@ private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPrefer
 private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt).put("convertedAt",it.convertedAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun createBackupJson(c:Context):String {
     val prefs=c.getSharedPreferences("crm",0)
-    val keys=listOf("users","projects","assignments","leads","notices","audit")
+    val keys=listOf("users","projects","assignments","leads","notices","audit","attendance")
     val backup=JSONObject().put("app","STARLETTE_CRM").put("version",1).put("createdAt",System.currentTimeMillis())
     keys.forEach { key -> backup.put(key,JSONArray(prefs.getString(key,"[]"))) }
     return backup.toString(2)
@@ -86,6 +86,19 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         if(backup.optString("app")!="STARLETTE_CRM" || backup.optInt("version")!=1) return false
         val keys=listOf("users","projects","assignments","leads","notices","audit")
         if(keys.any { backup.opt(it) !is JSONArray }) return false
+        val attendance=backup.optJSONArray("attendance") ?: JSONArray()
+        if((0 until attendance.length()).any { index ->
+            val item=attendance.optJSONObject(index) ?: return@any true
+            item.opt("userId") !is String || item.opt("name") !is String ||
+            item.opt("role") !is String || item.opt("date") !is String ||
+            item.opt("checkIn") !is Number || item.opt("checkOut") !is Number ||
+            item.opt("breakStart") !is Number || item.opt("breakMs") !is Number ||
+            item.optString("userId").isBlank() || item.optString("name").isBlank() ||
+            item.optString("role") !in setOf("Admin","Team Lead","Caller") ||
+            !item.optString("date").matches(Regex("\\d{4}-\\d{2}-\\d{2}")) ||
+            item.optLong("checkIn")<=0L || item.optLong("checkOut")<0L ||
+            item.optLong("breakStart")<0L || item.optLong("breakMs")<0L
+        }) return false
         val users=backup.getJSONArray("users")
         val projects=backup.getJSONArray("projects")
         val assignments=backup.getJSONArray("assignments")
@@ -156,6 +169,7 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         }) return false
         val editor=c.getSharedPreferences("crm",0).edit()
         keys.forEach { editor.putString(it,backup.getJSONArray(it).toString()) }
+        editor.putString("attendance",attendance.toString())
         editor.commit()
     } catch (_:Exception) { false }
 }
