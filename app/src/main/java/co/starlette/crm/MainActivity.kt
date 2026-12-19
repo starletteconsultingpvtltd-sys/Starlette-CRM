@@ -1900,7 +1900,46 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
       AlertDialog(onDismissRequest={bulkAccountAction=""},title={Text("$bulkAccountAction ${eligible.size} accounts?")},text={Text(if(bulkAccountAction=="Activate") "This will activate all inactive accounts currently shown by your Team filters." else "This will deactivate eligible non-Admin accounts currently shown by your Team filters. Admin accounts and your own account remain protected.")},confirmButton={TextButton(enabled=eligible.isNotEmpty(),onClick={val ids=eligible.map{it.id}.toSet();change(users.map{if(it.id in ids)it.copy(active=bulkAccountAction=="Activate")else it});record("Bulk $bulkAccountAction accounts: ${eligible.size} • ${eligible.joinToString{it.id}}");notice="${eligible.size} accounts ${if(bulkAccountAction=="Activate") "activated" else "deactivated"}.";bulkAccountAction=""}){Text("Confirm $bulkAccountAction")}},dismissButton={TextButton(onClick={bulkAccountAction=""}){Text("Cancel")}})
   }
   if(confirmClearAudit)AlertDialog(onDismissRequest={confirmClearAudit=false},title={Text("Clear activity log?")},text={Text("This permanently removes all ${audit.size} locally stored activity records. Export the log first if you need an archive.")},confirmButton={TextButton(onClick={audit=emptyList();saveAudit(c,audit);auditSearch="";auditCategory="All activity";confirmClearAudit=false}){Text("Clear permanently",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={confirmClearAudit=false}){Text("Cancel")}})
- if(cloudRestoreConfirm)AlertDialog(onDismissRequest={cloudRestoreConfirm=false},title={Text("Restore cloud backup?")},text={Text("This will replace the CRM data currently stored on this device with the latest secure Admin cloud snapshot. Export a local backup first if you need to preserve current device data.")},confirmButton={TextButton(onClick={cloudRestoreConfirm=false;cloudSyncing=true;cloudSyncMessage="Downloading cloud backup…";Thread{val result=SupabaseAuth.downloadAdminSnapshot(c);android.os.Handler(android.os.Looper.getMainLooper()).post{cloudSyncing=false;if(result.second!=null){cloudSyncMessage=result.second!!}else if(result.first.isNullOrBlank()){cloudSyncMessage="No cloud backup was found."}else if(restoreBackupJson(c,result.first!!)){change(load(c));projects=loadProjects(c);assignments=loadAssignments(c);leads=loadLeads(c);notices=loadNotices(c);audit=loadAudit(c);record("Restored cloud backup");cloudSyncMessage="Cloud backup restored successfully."}else{cloudSyncMessage="Cloud backup is invalid or incompatible. No data was changed."}}}.start()}){Text("Restore cloud data")}},dismissButton={TextButton(onClick={cloudRestoreConfirm=false}){Text("Cancel")}})
+  if (cloudRestoreConfirm) {
+      AlertDialog(
+          onDismissRequest = { cloudRestoreConfirm = false },
+          title = { Text("Restore cloud backup?") },
+          text = { Text("This will replace the CRM data currently stored on this device with the latest secure Admin cloud snapshot. Export a local backup first if you need to preserve current device data.") },
+          confirmButton = {
+              TextButton(
+                  onClick = {
+                      cloudRestoreConfirm = false
+                      cloudSyncing = true
+                      cloudSyncMessage = "Downloading cloud backup…"
+                      Thread({
+                          val result = SupabaseAuth.downloadAdminSnapshot(c)
+                          android.os.Handler(android.os.Looper.getMainLooper()).post {
+                              cloudSyncing = false
+                              when {
+                                  result.second != null -> cloudSyncMessage = result.second!!
+                                  result.first.isNullOrBlank() -> cloudSyncMessage = "No cloud backup was found."
+                                  restoreBackupJson(c, result.first!!) -> {
+                                      change(load(c))
+                                      projects = loadProjects(c)
+                                      assignments = loadAssignments(c)
+                                      leads = loadLeads(c)
+                                      notices = loadNotices(c)
+                                      audit = loadAudit(c)
+                                      record("Restored cloud backup")
+                                      cloudSyncMessage = "Cloud backup restored successfully."
+                                  }
+                                  else -> cloudSyncMessage = "Cloud backup is invalid or incompatible. No data was changed."
+                              }
+                          }
+                      }).start()
+                  }
+              ) { Text("Restore cloud data") }
+          },
+          dismissButton = {
+              TextButton(onClick = { cloudRestoreConfirm = false }) { Text("Cancel") }
+          }
+      )
+  }
   if(showSecurity)AdminPasswordDialog(me,{showSecurity=false}){newPassword->change(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it});record("Admin changed own password");showSecurity=false;notice="Admin password updated successfully."}
  if(showBackup)BackupDialog({showBackup=false},{raw->
      if(restoreBackupJson(c,raw)){
