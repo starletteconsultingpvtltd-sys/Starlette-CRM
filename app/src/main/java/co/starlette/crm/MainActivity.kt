@@ -1892,7 +1892,7 @@ private fun AttendanceOverview(c:Context,users:List<User>){
     val today=remember(refresh){loadAttendance(c).filter{it.date==attendanceDate()}.sortedByDescending{it.checkIn}}
     Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){Text("Today's Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")};TextButton(onClick={shareAttendanceCsv(c,loadAttendance(c))){Text("Export CSV")}}
+            Row(verticalAlignment=Alignment.CenterVertically){Text("Today's Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")};TextButton(onClick={shareAttendanceCsv(c,loadAttendance(c))}){Text("Export CSV")}}
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Checked in",today.count{it.checkOut==0L}.toString(),Modifier.weight(1f));Stat("On break",today.count{it.breakStart>0L}.toString(),Modifier.weight(1f));Stat("Completed",today.count{it.checkOut>0L}.toString(),Modifier.weight(1f))}
             if(today.isEmpty())Text("No attendance recorded yet today.",fontSize=12.sp,color=muted)
             today.forEach{entry->
