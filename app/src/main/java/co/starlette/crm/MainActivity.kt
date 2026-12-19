@@ -739,6 +739,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             Text("Your assigned projects and team overview",fontSize=12.sp,color=muted)
         }
         item{AttendanceCard(c,me)}
+        if(canViewPerformance){ item{TeamAttendanceOverview(c,team)} }
         if(canViewProjectData){
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1906,6 +1907,26 @@ private fun AttendanceOverview(c:Context,users:List<User>){
         }
     }
 }
+@Composable
+private fun TeamAttendanceOverview(c:Context,team:List<User>){
+    var refresh by remember{mutableIntStateOf(0)}
+    val teamIds=team.map{it.id}.toSet()
+    val rows=remember(refresh,teamIds){loadAttendance(c).filter{it.date==attendanceDate()&&it.userId in teamIds}.sortedByDescending{it.checkIn}}
+    Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){Text("Team Attendance • Today",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")}}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Working",rows.count{it.checkOut==0L&&it.breakStart==0L}.toString(),Modifier.weight(1f));Stat("On break",rows.count{it.checkOut==0L&&it.breakStart>0L}.toString(),Modifier.weight(1f));Stat("Completed",rows.count{it.checkOut>0L}.toString(),Modifier.weight(1f))}
+            if(rows.isEmpty())Text("No team attendance found on this device today.",fontSize=12.sp,color=muted)
+            rows.forEach{entry->
+                val status=when{entry.checkOut>0L->"Checked out";entry.breakStart>0L->"On break";else->"Working"}
+                Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(entry.name,fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp);Text(attendanceClock(entry.checkIn)+" - "+attendanceClock(entry.checkOut),fontSize=10.sp,color=muted)};Text(status,fontSize=10.sp,fontWeight=FontWeight.Bold,color=violet)}
+                Divider(color=lavender)
+            }
+            Text("Shows records stored on this device only.",fontSize=10.sp,color=muted)
+        }
+    }
+}
+
 @Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
 @Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
 
