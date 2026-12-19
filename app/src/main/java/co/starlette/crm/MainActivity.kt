@@ -386,6 +386,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var callbackFilterExpanded by remember{mutableStateOf(false)}
     var selectedCallbackTiming by remember{mutableStateOf("All dates")}
     var callbackTimingExpanded by remember{mutableStateOf(false)}
+    val canViewPerformance=me.permissions.isEmpty()||"View team performance" in me.permissions
+    val canViewFollowUps=me.permissions.isEmpty()||"View follow-ups" in me.permissions
+    val canReassignLeads=me.permissions.isEmpty()||"Reassign leads" in me.permissions||"Assign leads" in me.permissions
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -460,156 +463,162 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 }
             }
         }
-        item{Text("Caller Performance",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
-        if(team.isEmpty()) item{Text("Caller performance will appear when callers are assigned.",fontSize=12.sp,color=muted)}
-        items(team){caller->
-            val callerLeads=leads.filter{it.assignedTo==caller.id}
-            val total=callerLeads.size
-            val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Converted")}
-            val followUps=callerLeads.count{it.status=="Follow-up"}
-            val converted=callerLeads.count{it.status=="Converted"}
-            val monthConverted=currentMonthConversions(callerLeads)
-            val targetRemaining=(caller.target-monthConverted).coerceAtLeast(0)
-            val targetProgress=if(caller.target>0)(monthConverted*100/caller.target).coerceAtMost(100) else 0
-            val rate=if(total==0) 0 else (connectedCount*100)/total
-            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
-                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
-                        Text("$rate% connect rate",fontSize=12.sp,fontWeight=FontWeight.Bold,color=violet)
-                    }
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Stat("Assigned",total.toString(),Modifier.weight(1f))
-                        Stat("Connected",connectedCount.toString(),Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
-                        Stat("Converted",converted.toString(),Modifier.weight(1f))
-                    }
-                    Text(if(caller.target>0)"Monthly target: $monthConverted / ${caller.target} • $targetProgress% • $targetRemaining remaining" else "Monthly conversion target not set",fontSize=11.sp,color=violet,fontWeight=FontWeight.Medium)
-                }
-            }
-        }
-        item{
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
-                Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(searchedCallbacks.size.toString(),Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
-            }
-        }
-        item{
-            OutlinedTextField(value=callbackSearch,onValueChange={callbackSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search callback name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
-            Box{
-                OutlinedButton(onClick={callbackFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
-                    Text("Caller: "+selectedCallbackCaller)
-                    Icon(Icons.Default.ArrowDropDown,null)
-                }
-                DropdownMenu(expanded=callbackFilterExpanded,onDismissRequest={callbackFilterExpanded=false}){
-                    (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
-                        DropdownMenuItem(text={Text(option)},onClick={selectedCallbackCaller=option;callbackFilterExpanded=false})
-                    }
-                }
-            }
-            Box{
-                OutlinedButton(onClick={callbackTimingExpanded=true},modifier=Modifier.fillMaxWidth()){
-                    Text("Date: "+selectedCallbackTiming)
-                    Icon(Icons.Default.ArrowDropDown,null)
-                }
-                DropdownMenu(expanded=callbackTimingExpanded,onDismissRequest={callbackTimingExpanded=false}){
-                    listOf("All dates","Overdue","Today","Upcoming").forEach{option->
-                        DropdownMenuItem(text={Text(option)},onClick={selectedCallbackTiming=option;callbackTimingExpanded=false})
-                    }
-                }
-            }
-            Text("Showing "+timingFilteredCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Stat("Overdue",overdueCallbacks.toString(),Modifier.weight(1f))
-                Stat("Today",todayCallbacks.toString(),Modifier.weight(1f))
-                Stat("Upcoming",upcomingCallbacks.toString(),Modifier.weight(1f))
-            }
-        }
-        if(timingFilteredCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No team callbacks scheduled." else "No callbacks match your search or filters.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
-        items(timingFilteredCallbacks,key={it.id}){callback->
-            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
-                Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
-                        Text(callback.phone,fontSize=12.sp,color=muted)
-                        Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
-                        Surface(color=when{isCallbackOverdue(callback.callbackAt)->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
-                            Text(when{isCallbackOverdue(callback.callbackAt)->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
+        if(canViewPerformance){
+            item{Text("Caller Performance",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+            if(team.isEmpty()) item{Text("Caller performance will appear when callers are assigned.",fontSize=12.sp,color=muted)}
+            items(team){caller->
+                val callerLeads=leads.filter{it.assignedTo==caller.id}
+                val total=callerLeads.size
+                val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Converted")}
+                val followUps=callerLeads.count{it.status=="Follow-up"}
+                val converted=callerLeads.count{it.status=="Converted"}
+                val monthConverted=currentMonthConversions(callerLeads)
+                val targetRemaining=(caller.target-monthConverted).coerceAtLeast(0)
+                val targetProgress=if(caller.target>0)(monthConverted*100/caller.target).coerceAtMost(100) else 0
+                val rate=if(total==0) 0 else (connectedCount*100)/total
+                Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
+                            Text("$rate% connect rate",fontSize=12.sp,fontWeight=FontWeight.Bold,color=violet)
                         }
-                        Text("Caller: "+(team.firstOrNull{it.id==callback.assignedTo}?.name ?: "Unassigned")+" • "+callback.projectName,fontSize=10.sp,color=muted)
-                    }
-                    Icon(Icons.Default.Schedule,null,tint=violet)
-                }
-            }
-        }
-        item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
-        val followUpLeads=leads.filter{it.status=="Follow-up"}
-        val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
-        val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
-        item{
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Stat("Pending follow-ups",followUpLeads.size.toString(),Modifier.weight(1f))
-                Stat("Unassigned",followUpLeads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))
-            }
-        }
-        item{
-            Box{
-                OutlinedButton(onClick={followUpFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
-                    Text("Filter: "+selectedFollowUpCaller)
-                    Icon(Icons.Default.ArrowDropDown,null)
-                }
-                DropdownMenu(expanded=followUpFilterExpanded,onDismissRequest={followUpFilterExpanded=false}){
-                    (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
-                        DropdownMenuItem(text={Text(option)},onClick={selectedFollowUpCaller=option;followUpFilterExpanded=false})
-                    }
-                }
-            }
-        }
-        item{
-            OutlinedTextField(
-                value=followUpSearch,
-                onValueChange={followUpSearch=it},
-                modifier=Modifier.fillMaxWidth(),
-                singleLine=true,
-                label={Text("Search lead name or phone")},
-                leadingIcon={Icon(Icons.Default.Search,null)}
-            )
-        }
-        if(followUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No leads are currently marked for follow-up.",Modifier.padding(14.dp),color=muted)}}
-        else if(searchedFollowUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(followUpSearch.isBlank()) "No follow-ups for "+selectedFollowUpCaller+"." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
-        items(searchedFollowUpLeads.take(30)){lead->
-            val callerName=team.firstOrNull{it.id==lead.assignedTo}?.name?: "Unassigned"
-            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
-                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
-                        Text("Follow-up",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
-                    }
-                    Text(lead.phone,fontSize=12.sp,color=ink)
-                    Text(lead.projectName+" • "+callerName,fontSize=11.sp,color=muted)
-                    if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
-                        OutlinedButton(onClick={selectedStatusLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
-                            Icon(Icons.Default.Edit,null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Update status")
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Stat("Assigned",total.toString(),Modifier.weight(1f))
+                            Stat("Connected",connectedCount.toString(),Modifier.weight(1f))
                         }
-                        OutlinedButton(onClick={selectedReassignLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
-                            Icon(Icons.Default.Person,null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Reassign")
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
+                            Stat("Converted",converted.toString(),Modifier.weight(1f))
+                        }
+                        Text(if(caller.target>0)"Monthly target: $monthConverted / ${caller.target} • $targetProgress% • $targetRemaining remaining" else "Monthly conversion target not set",fontSize=11.sp,color=violet,fontWeight=FontWeight.Medium)
+                    }
+                }
+            }
+            item{
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
+                    Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(searchedCallbacks.size.toString(),Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
+                }
+            }
+            item{
+                OutlinedTextField(value=callbackSearch,onValueChange={callbackSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search callback name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
+                Box{
+                    OutlinedButton(onClick={callbackFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
+                        Text("Caller: "+selectedCallbackCaller)
+                        Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    DropdownMenu(expanded=callbackFilterExpanded,onDismissRequest={callbackFilterExpanded=false}){
+                        (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
+                            DropdownMenuItem(text={Text(option)},onClick={selectedCallbackCaller=option;callbackFilterExpanded=false})
                         }
                     }
-                    OutlinedButton(onClick={selectedNotesLead=lead},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=7.dp)){
-                        Icon(Icons.Default.EditNote,null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Edit notes")
+                }
+                Box{
+                    OutlinedButton(onClick={callbackTimingExpanded=true},modifier=Modifier.fillMaxWidth()){
+                        Text("Date: "+selectedCallbackTiming)
+                        Icon(Icons.Default.ArrowDropDown,null)
                     }
+                    DropdownMenu(expanded=callbackTimingExpanded,onDismissRequest={callbackTimingExpanded=false}){
+                        listOf("All dates","Overdue","Today","Upcoming").forEach{option->
+                            DropdownMenuItem(text={Text(option)},onClick={selectedCallbackTiming=option;callbackTimingExpanded=false})
+                        }
+                    }
+                }
+                Text("Showing "+timingFilteredCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Stat("Overdue",overdueCallbacks.toString(),Modifier.weight(1f))
+                    Stat("Today",todayCallbacks.toString(),Modifier.weight(1f))
+                    Stat("Upcoming",upcomingCallbacks.toString(),Modifier.weight(1f))
+                }
+            }
+            if(timingFilteredCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No team callbacks scheduled." else "No callbacks match your search or filters.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+            items(timingFilteredCallbacks,key={it.id}){callback->
+                Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
+                    Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
+                            Text(callback.phone,fontSize=12.sp,color=muted)
+                            Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
+                            Surface(color=when{isCallbackOverdue(callback.callbackAt)->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
+                                Text(when{isCallbackOverdue(callback.callbackAt)->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
+                            }
+                            Text("Caller: "+(team.firstOrNull{it.id==callback.assignedTo}?.name ?: "Unassigned")+" • "+callback.projectName,fontSize=10.sp,color=muted)
+                        }
+                        Icon(Icons.Default.Schedule,null,tint=violet)
                     }
                 }
             }
+    
+        }
+        if(canViewFollowUps){
+            item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+            val followUpLeads=leads.filter{it.status=="Follow-up"}
+            val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
+            val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
+            item{
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Stat("Pending follow-ups",followUpLeads.size.toString(),Modifier.weight(1f))
+                    Stat("Unassigned",followUpLeads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))
+                }
+            }
+            item{
+                Box{
+                    OutlinedButton(onClick={followUpFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
+                        Text("Filter: "+selectedFollowUpCaller)
+                        Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    DropdownMenu(expanded=followUpFilterExpanded,onDismissRequest={followUpFilterExpanded=false}){
+                        (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
+                            DropdownMenuItem(text={Text(option)},onClick={selectedFollowUpCaller=option;followUpFilterExpanded=false})
+                        }
+                    }
+                }
+            }
+            item{
+                OutlinedTextField(
+                    value=followUpSearch,
+                    onValueChange={followUpSearch=it},
+                    modifier=Modifier.fillMaxWidth(),
+                    singleLine=true,
+                    label={Text("Search lead name or phone")},
+                    leadingIcon={Icon(Icons.Default.Search,null)}
+                )
+            }
+            if(followUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No leads are currently marked for follow-up.",Modifier.padding(14.dp),color=muted)}}
+            else if(searchedFollowUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(followUpSearch.isBlank()) "No follow-ups for "+selectedFollowUpCaller+"." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
+            items(searchedFollowUpLeads.take(30)){lead->
+                val callerName=team.firstOrNull{it.id==lead.assignedTo}?.name?: "Unassigned"
+                Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
+                            Text("Follow-up",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
+                        }
+                        Text(lead.phone,fontSize=12.sp,color=ink)
+                        Text(lead.projectName+" • "+callerName,fontSize=11.sp,color=muted)
+                        if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
+                            OutlinedButton(onClick={selectedStatusLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
+                                Icon(Icons.Default.Edit,null)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Update status")
+                            }
+                            if(canReassignLeads)OutlinedButton(onClick={selectedReassignLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
+                                Icon(Icons.Default.Person,null)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Reassign")
+                            }
+                        }
+                        OutlinedButton(onClick={selectedNotesLead=lead},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=7.dp)){
+                            Icon(Icons.Default.EditNote,null)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Edit notes")
+                        }
+                        }
+                    }
+                }
+    
+        }
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No announcements yet.",Modifier.padding(14.dp),color=muted)}}
         items(notices){n->
