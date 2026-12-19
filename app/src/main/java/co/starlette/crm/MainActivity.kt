@@ -173,6 +173,16 @@ private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     }
     return out.toString()
 }
+private fun buildCallbackScheduleCsv(leads:List<CrmLead>,users:List<User>):String {
+    val out=StringBuilder("Lead Name,Phone,Project,Assigned Caller,Callback Date,Callback Time,Timing\n")
+    leads.sortedBy{it.callbackAt}.forEach { lead ->
+        val caller=users.firstOrNull { it.id==lead.assignedTo }?.name ?: if(lead.assignedTo.isBlank()) "Unassigned" else lead.assignedTo
+        val timing=if(isCallbackOverdue(lead.callbackAt)) "Overdue" else if(lead.callbackAt.substringBefore(" ")==java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())) "Today" else "Upcoming"
+        val values=listOf(lead.name,lead.phone,lead.projectName,caller,lead.callbackAt.substringBefore(" "),lead.callbackAt.substringAfter(" ",""),timing)
+        out.append(values.joinToString(","){csvCell(it)}).append("\\n")
+    }
+    return out.toString()
+}
 private fun load(c:Context):List<User>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("users","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);User(o.getString("id"),o.getString("name"),o.getString("role"),o.getString("pass"),o.optBoolean("active",true),run { val p=o.optJSONArray("permissions")?:JSONArray(); (0 until p.length()).map{p.getString(it)}.toSet() },o.optInt("target",0))}}
 private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("role",it.role).put("pass",it.pass).put("active",it.active).put("permissions",JSONArray(it.permissions.toList())).put("target",it.target))};c.getSharedPreferences("crm",0).edit().putString("users",a.toString()).apply()}
 
@@ -949,6 +959,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  OutlinedTextField(value=adminCallbackSearch,onValueChange={adminCallbackSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search callback, phone, project or caller")},leadingIcon={Icon(Icons.Default.Search,null)})
  Box{OutlinedButton(onClick={adminCallbackTimingExpanded=true},modifier=Modifier.fillMaxWidth()){Text("Date: "+adminCallbackTiming);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=adminCallbackTimingExpanded,onDismissRequest={adminCallbackTimingExpanded=false}){listOf("All dates","Overdue","Today","Upcoming").forEach{option->DropdownMenuItem(text={Text(option)},onClick={adminCallbackTiming=option;adminCallbackTimingExpanded=false})}}}
  Text("Showing "+visibleAdminCallbacks.size+" of "+adminCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+ Button(onClick={val csv=buildCallbackScheduleCsv(visibleAdminCallbacks,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Callback Schedule");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share callback schedule CSV"))},modifier=Modifier.fillMaxWidth(),enabled=visibleAdminCallbacks.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Callback Schedule CSV")}
  if(visibleAdminCallbacks.isEmpty()) Text(if(adminCallbacks.isEmpty()) "No callbacks scheduled." else "No callbacks match your search or date filter.",fontSize=12.sp,color=muted)
  visibleAdminCallbacks.take(5).forEach{callback->
  Surface(color=Color.White,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth().clickable{leadStatusTarget=callback}){
