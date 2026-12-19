@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -416,6 +417,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var callerSection by remember{mutableStateOf("Overview")}
+    BackHandler(enabled=callerSection!="Overview"){callerSection="Overview"}
     var search by remember{mutableStateOf("")}
     var selectedLeadFilter by remember{mutableStateOf("All statuses")}
     var leadFilterExpanded by remember{mutableStateOf(false)}
@@ -469,7 +471,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 TextButton(onClick=logout){Text("Logout")}
             }
             Spacer(Modifier.height(8.dp))
-            Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
+            Text("Hello, "+me.name+" 👋",fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
@@ -574,9 +576,6 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         }
         if(callerSection=="Projects"){
-        }
-        if(teamLeadSection=="Teams"){
-        if(canViewProjectData){
         item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(projects.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No projects assigned yet. Please contact your Team Lead.",Modifier.padding(14.dp),color=muted)}}
         items(projects){project->
@@ -720,8 +719,6 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         }
         if(callerSection=="Updates"){
-        }
-        if(teamLeadSection=="Updates"){
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Text("No announcements yet.",fontSize=12.sp,color=muted)}
         items(notices){notice->
@@ -805,6 +802,7 @@ private fun CallerBulkStatusDialog(count:Int,close:()->Unit,apply:(String)->Unit
 private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var teamLeadSection by remember{mutableStateOf("Overview")}
+    BackHandler(enabled=teamLeadSection!="Overview"){teamLeadSection="Overview"}
     var showPasswordChange by remember{mutableStateOf(false)}
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")};var selectedFollowUpLeadIds by remember{mutableStateOf(setOf<String>())};var showBulkFollowUpActions by remember{mutableStateOf(false)}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
@@ -856,7 +854,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 TextButton(onClick=logout){Text("Logout")}
             }
             Spacer(Modifier.height(8.dp))
-            Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
+            Text("Hello, "+me.name+" 👋",fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your projects, teams and caller performance",fontSize=12.sp,color=muted)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(1.dp)){
@@ -1358,7 +1356,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
- var creatingAccount by remember{mutableStateOf(false)};var cloudSyncing by remember{mutableStateOf(false)};var legacyImporting by remember{mutableStateOf(false)};var cloudSyncMessage by remember{mutableStateOf("")};var cloudRestoreConfirm by remember{mutableStateOf(false)};var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var editTeamLeadTarget by remember{mutableStateOf<User?>(null)};var profileSaving by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)};var showBackup by remember{mutableStateOf(false)}
+ var creatingAccount by remember{mutableStateOf(false)};var cloudSyncing by remember{mutableStateOf(false)};var legacyImporting by remember{mutableStateOf(false)};var cloudSyncMessage by remember{mutableStateOf("")};var cloudRestoreConfirm by remember{mutableStateOf(false)};var tab by remember{mutableStateOf("Dashboard")};BackHandler(enabled=tab!="Dashboard"){tab="Dashboard"};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var editTeamLeadTarget by remember{mutableStateOf<User?>(null)};var profileSaving by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)};var showBackup by remember{mutableStateOf(false)}
  var audit by remember{mutableStateOf(loadAudit(c))};fun record(action:String){val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());audit=listOf(AuditEntry(System.currentTimeMillis().toString(),action,stamp))+audit;audit=audit.take(200);saveAudit(c,audit)}
  var teams by remember{mutableStateOf(loadTeams(c))};var showTeamCreate by remember{mutableStateOf(false)};var selectedTeamForCaller by remember{mutableStateOf<Team?>(null)};var projects by remember{mutableStateOf(loadProjects(c))};var notices by remember{mutableStateOf(loadNotices(c))};var showNotice by remember{mutableStateOf(false)};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var leadSearch by remember{mutableStateOf("")};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var targetEdit by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)};var adminCallbackSearch by remember{mutableStateOf("")};var adminCallbackTiming by remember{mutableStateOf("All dates")};var adminCallbackTimingExpanded by remember{mutableStateOf(false)};var leadStatusFilter by remember{mutableStateOf("All statuses")};var leadProjectFilter by remember{mutableStateOf("All projects")};var leadAssignmentFilter by remember{mutableStateOf("All assignments")};var leadAssignmentExpanded by remember{mutableStateOf(false)};var leadStatusExpanded by remember{mutableStateOf(false)};var leadProjectExpanded by remember{mutableStateOf(false)};var leadQualityFilter by remember{mutableStateOf("All records")};var leadQualityExpanded by remember{mutableStateOf(false)};var teamRoleFilter by remember{mutableStateOf("All roles")};var teamStatusFilter by remember{mutableStateOf("All accounts")};var teamRoleExpanded by remember{mutableStateOf(false)};var teamStatusExpanded by remember{mutableStateOf(false)};var projectSearch by remember{mutableStateOf("")};var projectStatusFilter by remember{mutableStateOf("All projects")};var projectStatusExpanded by remember{mutableStateOf(false)};var reportConversionPeriod by remember{mutableStateOf("All time")};var reportProjectFilter by remember{mutableStateOf("All projects")};var reportStatusFilter by remember{mutableStateOf("All statuses")};var reportProjectExpanded by remember{mutableStateOf(false)};var reportStatusExpanded by remember{mutableStateOf(false)};var reportConversionPeriodExpanded by remember{mutableStateOf(false)};var auditSearch by remember{mutableStateOf("")};var auditCategory by remember{mutableStateOf("All activity")};var auditCategoryExpanded by remember{mutableStateOf(false)};var selectedLeadIds by remember{mutableStateOf(setOf<String>())};var showBulkLeadActions by remember{mutableStateOf(false)};var confirmBulkDelete by remember{mutableStateOf(false)};var editLeadTarget by remember{mutableStateOf<CrmLead?>(null)};var editProjectTarget by remember{mutableStateOf<Project?>(null)};var showBulkTargetDialog by remember{mutableStateOf(false)};var bulkTargetInput by remember{mutableStateOf("")};var confirmClearAudit by remember{mutableStateOf(false)};var bulkAccountAction by remember{mutableStateOf("")}
  Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports","Updates","Activity").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;"Updates"->Icons.Default.Campaign;"Activity"->Icons.Default.History;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
