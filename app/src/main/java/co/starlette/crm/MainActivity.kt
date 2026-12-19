@@ -322,6 +322,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var callbackSearch by remember{mutableStateOf("")}
     var selectedCallbackCaller by remember{mutableStateOf("All callers")}
     var callbackFilterExpanded by remember{mutableStateOf(false)}
+    var selectedCallbackTiming by remember{mutableStateOf("All dates")}
+    var callbackTimingExpanded by remember{mutableStateOf(false)}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -336,6 +338,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
     val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedCallbackCaller}}
     val searchedCallbacks=callerFilteredCallbacks.filter{lead->lead.name.contains(callbackSearch.trim(),true)||lead.phone.contains(callbackSearch.trim(),true)||lead.projectName.contains(callbackSearch.trim(),true)}
+    val timingFilteredCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->lead.callbackAt.substringBefore(" ").trim()<todayCallbackDate;"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate;"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -440,15 +443,26 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     }
                 }
             }
-            Text("Showing "+searchedCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+            Box{
+                OutlinedButton(onClick={callbackTimingExpanded=true},modifier=Modifier.fillMaxWidth()){
+                    Text("Date: "+selectedCallbackTiming)
+                    Icon(Icons.Default.ArrowDropDown,null)
+                }
+                DropdownMenu(expanded=callbackTimingExpanded,onDismissRequest={callbackTimingExpanded=false}){
+                    listOf("All dates","Overdue","Today","Upcoming").forEach{option->
+                        DropdownMenuItem(text={Text(option)},onClick={selectedCallbackTiming=option;callbackTimingExpanded=false})
+                    }
+                }
+            }
+            Text("Showing "+timingFilteredCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Overdue",overdueCallbacks.toString(),Modifier.weight(1f))
                 Stat("Today",todayCallbacks.toString(),Modifier.weight(1f))
                 Stat("Upcoming",upcomingCallbacks.toString(),Modifier.weight(1f))
             }
         }
-        if(searchedCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No team callbacks scheduled." else "No callbacks match your search or caller filter.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
-        items(searchedCallbacks,key={it.id}){callback->
+        if(timingFilteredCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No team callbacks scheduled." else "No callbacks match your search or filters.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+        items(timingFilteredCallbacks,key={it.id}){callback->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
                 Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
