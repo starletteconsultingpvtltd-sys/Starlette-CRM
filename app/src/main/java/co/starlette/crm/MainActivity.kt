@@ -185,14 +185,31 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         }
         item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         val followUpLeads=leads.filter{it.status=="Follow-up"}
+        var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
+        var followUpFilterExpanded by remember{mutableStateOf(false)}
+        val filteredFollowUpLeads=if(selectedFollowUpCaller=="All callers") followUpLeads else followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller}
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Pending follow-ups",followUpLeads.size.toString(),Modifier.weight(1f))
                 Stat("Unassigned",followUpLeads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))
             }
         }
+        item{
+            Box{
+                OutlinedButton(onClick={followUpFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
+                    Text("Filter: "+selectedFollowUpCaller)
+                    Icon(Icons.Default.ArrowDropDown,null)
+                }
+                DropdownMenu(expanded=followUpFilterExpanded,onDismissRequest={followUpFilterExpanded=false}){
+                    (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
+                        DropdownMenuItem(text={Text(option)},onClick={selectedFollowUpCaller=option;followUpFilterExpanded=false})
+                    }
+                }
+            }
+        }
         if(followUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No leads are currently marked for follow-up.",Modifier.padding(14.dp),color=muted)}}
-        items(followUpLeads.take(30)){lead->
+        else if(filteredFollowUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No follow-ups for "+selectedFollowUpCaller+".",Modifier.padding(14.dp),color=muted)}}
+        items(filteredFollowUpLeads.take(30)){lead->
             val callerName=team.firstOrNull{it.id==lead.assignedTo}?.name?: "Unassigned"
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
