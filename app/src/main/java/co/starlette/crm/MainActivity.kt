@@ -157,6 +157,32 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 }
             }
         }
+        item{Text("Caller Performance",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
+        if(team.isEmpty()) item{Text("Caller performance will appear when callers are assigned.",fontSize=12.sp,color=muted)}
+        items(team){caller->
+            val callerLeads=leads.filter{it.assignedTo==caller.id}
+            val total=callerLeads.size
+            val connectedCount=callerLeads.count{it.status in listOf("Connected","Interested","Converted")}
+            val followUps=callerLeads.count{it.status=="Follow-up"}
+            val converted=callerLeads.count{it.status=="Converted"}
+            val rate=if(total==0) 0 else (connectedCount*100)/total
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
+                        Text("$rate% connect rate",fontSize=12.sp,fontWeight=FontWeight.Bold,color=violet)
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Stat("Assigned",total.toString(),Modifier.weight(1f))
+                        Stat("Connected",connectedCount.toString(),Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
+                        Stat("Converted",converted.toString(),Modifier.weight(1f))
+                    }
+                }
+            }
+        }
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No announcements yet.",Modifier.padding(14.dp),color=muted)}}
         items(notices){n->
