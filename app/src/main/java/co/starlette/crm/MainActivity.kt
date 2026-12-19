@@ -1644,28 +1644,53 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
 private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
     var raw by remember{mutableStateOf("")}
     var showRestore by remember{mutableStateOf(false)}
+    var confirmRestore by remember{mutableStateOf(false)}
+    val preview=remember(raw){
+        try {
+            val data=JSONObject(raw.trim())
+            val keys=listOf("users","projects","assignments","leads","notices","audit")
+            val valid=data.optString("app")=="STARLETTE_CRM" && data.optInt("version")==1 && keys.all{data.opt(it) is JSONArray}
+            if(valid) keys.associateWith{data.getJSONArray(it).length()} else emptyMap()
+        } catch(_:Exception){ emptyMap() }
+    }
+    val previewValid=preview.size==6 && raw.isNotBlank()
     AlertDialog(
         onDismissRequest=close,
         title={Text("Data backup & restore")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("Create a portable backup of this device's CRM records, or restore a previously saved backup.",fontSize=12.sp,color=muted)
+                Text("Create a portable backup of this device's CRM records, or inspect a backup before restoring it.",fontSize=12.sp,color=muted)
                 Surface(color=lavender,shape=RoundedCornerShape(12.dp)){
-                    Column(Modifier.fillMaxWidth().padding(12.dp)){
+                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text("Included in backup",fontWeight=FontWeight.SemiBold,color=ink)
-                        Text("Admin/team accounts, projects, caller assignments, leads, announcements and activity log.",fontSize=12.sp,color=muted)
+                        Text("Accounts, projects, caller assignments, leads, announcements and activity log.",fontSize=12.sp,color=muted)
+                        Text("Keep backup files private: they may contain account login details and customer phone numbers.",fontSize=11.sp,color=Color(0xFFD45B68))
                     }
                 }
                 Button(onClick=export,modifier=Modifier.fillMaxWidth()){Text("Export backup")}
                 OutlinedButton(onClick={showRestore=!showRestore},modifier=Modifier.fillMaxWidth()){Text(if(showRestore)"Hide restore field" else "Restore from backup")}
                 if(showRestore){
-                    Text("Paste the complete JSON backup below. Restoring replaces the current local CRM data.",fontSize=11.sp,color=Color(0xFFD45B68))
+                    Text("Paste the complete JSON backup. Current CRM data will only be replaced after your confirmation.",fontSize=11.sp,color=Color(0xFFD45B68))
                     OutlinedTextField(raw,{raw=it},modifier=Modifier.fillMaxWidth().height(150.dp),label={Text("Backup JSON")},minLines=4)
+                    if(raw.isNotBlank()){
+                        if(previewValid){
+                            Text("Backup preview • Version 1",fontWeight=FontWeight.SemiBold,color=ink)
+                            Text("Accounts: ${preview["users"]}  •  Projects: ${preview["projects"]}  •  Assignments: ${preview["assignments"]}",fontSize=11.sp,color=muted)
+                            Text("Leads: ${preview["leads"]}  •  Announcements: ${preview["notices"]}  •  Activity: ${preview["audit"]}",fontSize=11.sp,color=muted)
+                        }else Text("Backup format not recognised. Check that the complete STARLETTE_CRM JSON is pasted.",fontSize=11.sp,color=Color(0xFFD45B68))
+                    }
                 }
             }
         },
-        confirmButton={if(showRestore)Button(enabled=raw.isNotBlank(),onClick={restore(raw.trim())}){Text("Restore data")}else TextButton(onClick=close){Text("Close")}},
+        confirmButton={if(showRestore)Button(enabled=previewValid,onClick={confirmRestore=true}){Text("Review restore")}else TextButton(onClick=close){Text("Close")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
+    if(confirmRestore)AlertDialog(
+        onDismissRequest={confirmRestore=false},
+        title={Text("Replace current CRM data?")},
+        text={Text("You are about to replace all locally stored accounts, projects, assignments, leads, announcements and activity records with this backup. This cannot be undone. Export your current data first if needed.")},
+        confirmButton={TextButton(onClick={confirmRestore=false;restore(raw.trim())}){Text("Confirm restore",color=Color(0xFFD45B68))}},
+        dismissButton={TextButton(onClick={confirmRestore=false}){Text("Go back")}}
     )
 }
 
