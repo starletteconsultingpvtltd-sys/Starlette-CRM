@@ -156,6 +156,32 @@ internal object SupabaseAuth {
         }
     }
 
+    fun uploadAdminSnapshot(context: Context, snapshotJson: String): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null)
+                ?: return "Admin session expired. Sign in again."
+            val payload = JSONObject()
+                .put("owner_id", prefs.getString("user_id", null) ?: return "Admin user ID missing.")
+                .put("snapshot", JSONObject(snapshotJson))
+                .put("updated_at", java.time.Instant.now().toString())
+            val (status, response) = request(
+                "/rest/v1/admin_data_snapshots?on_conflict=owner_id",
+                "POST",
+                access,
+                JSONArray().put(payload).toString()
+            )
+            if (status !in 200..299) {
+                val json = JSONObject(response.ifBlank { "{}" })
+                json.optString("message").ifBlank {
+                    json.optString("details").ifBlank { "Cloud backup failed ($status)." }
+                }
+            } else null
+        } catch (e: Exception) {
+            e.message ?: "Network error while uploading cloud backup."
+        }
+    }
+
     fun signOut(context: Context) {
         val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
         val token = prefs.getString("access_token", null)
