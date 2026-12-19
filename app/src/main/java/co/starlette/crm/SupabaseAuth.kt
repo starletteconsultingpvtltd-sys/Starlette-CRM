@@ -120,6 +120,42 @@ internal object SupabaseAuth {
         }
     }
 
+    fun updateProfile(
+        context: Context,
+        userId: String,
+        fullName: String,
+        active: Boolean,
+        permissions: Set<String>,
+        target: Int
+    ): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null)
+                ?: return "Admin session expired. Sign in again."
+            val permissionArray = JSONArray()
+            permissions.sorted().forEach { permissionArray.put(it) }
+            val body = JSONObject()
+                .put("full_name", fullName.trim())
+                .put("active", active)
+                .put("permissions", permissionArray)
+                .put("target", target)
+            val (status, response) = request(
+                "/rest/v1/profiles?id=eq.$userId",
+                "PATCH",
+                access,
+                body.toString()
+            )
+            if (status !in 200..299) {
+                val json = JSONObject(response.ifBlank { "{}" })
+                json.optString("message").ifBlank {
+                    json.optString("details").ifBlank { "Profile update failed ($status)." }
+                }
+            } else null
+        } catch (e: Exception) {
+            e.message ?: "Network error while updating profile."
+        }
+    }
+
     fun signOut(context: Context) {
         val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
         val token = prefs.getString("access_token", null)
