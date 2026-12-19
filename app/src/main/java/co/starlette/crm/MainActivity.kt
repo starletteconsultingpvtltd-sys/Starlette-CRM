@@ -820,7 +820,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val teams=remember(refresh){loadTeams(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
-    val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
+    val assignedCallers=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id}}}
+    val team=assignedCallers.filter{it.active}
     val projectNames=projects.map{it.name}.toSet()
     val leads=remember(refresh){loadLeads(c).filter{it.projectName in projectNames}}
     val notices=remember(refresh){loadNotices(c).filter{it.audience=="All"||it.audience=="Team Leads"}.asReversed()}
@@ -830,11 +831,11 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val overdueCallbacks=scheduledCallbacks.count{isCallbackOverdue(it.callbackAt)}
     val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(it.callbackAt)}
     val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
-    val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedCallbackCaller}}
+    val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->lead.assignedTo==selectedCallbackCaller}}
     val searchedCallbacks=callerFilteredCallbacks.filter{lead->lead.name.contains(callbackSearch.trim(),true)||lead.phone.contains(callbackSearch.trim(),true)||lead.projectName.contains(callbackSearch.trim(),true)}
     val timingFilteredCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->isCallbackOverdue(lead.callbackAt);"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(lead.callbackAt);"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
     val followUpLeads=leads.filter{it.status=="Follow-up"}
-    val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
+    val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->lead.assignedTo==selectedFollowUpCaller} }
     val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
     val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
     val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
@@ -1023,13 +1024,13 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 OutlinedTextField(value=callbackSearch,onValueChange={callbackSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search callback name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
                 Box{
                     OutlinedButton(onClick={callbackFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
-                        Text("Caller: "+selectedCallbackCaller)
+                        Text("Caller: "+(assignedCallers.firstOrNull{it.id==selectedCallbackCaller}?.name?:selectedCallbackCaller))
                         Icon(Icons.Default.ArrowDropDown,null)
                     }
                     DropdownMenu(expanded=callbackFilterExpanded,onDismissRequest={callbackFilterExpanded=false}){
-                        (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
-                            DropdownMenuItem(text={Text(option)},onClick={selectedCallbackCaller=option;callbackFilterExpanded=false})
-                        }
+                        DropdownMenuItem(text={Text("All callers")},onClick={selectedCallbackCaller="All callers";callbackFilterExpanded=false})
+                        assignedCallers.forEach{caller->DropdownMenuItem(text={Text(caller.name+(if(caller.active)"" else " • Inactive"))},onClick={selectedCallbackCaller=caller.id;callbackFilterExpanded=false})}
+                        DropdownMenuItem(text={Text("Unassigned")},onClick={selectedCallbackCaller="Unassigned";callbackFilterExpanded=false})
                     }
                 }
                 Box{
@@ -1139,13 +1140,13 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             item{
                 Box{
                     OutlinedButton(onClick={followUpFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
-                        Text("Filter: "+selectedFollowUpCaller)
+                        Text("Filter: "+(assignedCallers.firstOrNull{it.id==selectedFollowUpCaller}?.name?:selectedFollowUpCaller))
                         Icon(Icons.Default.ArrowDropDown,null)
                     }
                     DropdownMenu(expanded=followUpFilterExpanded,onDismissRequest={followUpFilterExpanded=false}){
-                        (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
-                            DropdownMenuItem(text={Text(option)},onClick={selectedFollowUpCaller=option;followUpFilterExpanded=false})
-                        }
+                        DropdownMenuItem(text={Text("All callers")},onClick={selectedFollowUpCaller="All callers";followUpFilterExpanded=false})
+                        assignedCallers.forEach{caller->DropdownMenuItem(text={Text(caller.name+(if(caller.active)"" else " • Inactive"))},onClick={selectedFollowUpCaller=caller.id;followUpFilterExpanded=false})}
+                        DropdownMenuItem(text={Text("Unassigned")},onClick={selectedFollowUpCaller="Unassigned";followUpFilterExpanded=false})
                     }
                 }
             }
