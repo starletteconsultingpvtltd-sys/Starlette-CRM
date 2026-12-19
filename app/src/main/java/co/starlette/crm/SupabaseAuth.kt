@@ -22,6 +22,9 @@ internal object SupabaseAuth {
         connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
         connection.setRequestProperty("Authorization", "Bearer $token")
         connection.setRequestProperty("Accept", "application/json")
+        if (path.startsWith("/rest/v1/admin_data_snapshots") && method == "POST") {
+            connection.setRequestProperty("Prefer", "resolution=merge-duplicates,return=minimal")
+        }
         if (body != null) {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
@@ -164,7 +167,6 @@ internal object SupabaseAuth {
             val payload = JSONObject()
                 .put("owner_id", prefs.getString("user_id", null) ?: return "Admin user ID missing.")
                 .put("snapshot", JSONObject(snapshotJson))
-                .put("updated_at", java.time.Instant.now().toString())
             val (status, response) = request(
                 "/rest/v1/admin_data_snapshots?on_conflict=owner_id",
                 "POST",
