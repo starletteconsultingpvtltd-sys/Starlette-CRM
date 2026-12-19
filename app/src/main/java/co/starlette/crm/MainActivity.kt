@@ -100,10 +100,12 @@ private fun leadDuplicateKey(lead:CrmLead):String {
 private fun csvCell(value:String):String = "\"" + value.replace("\"", "\"\"") + "\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder()
-    out.append("Lead Name,Phone,Project,Status,Assigned Caller,Converted At,Notes\n")
+    out.append("Lead Name,Phone,Project,Status,Assigned Caller,Converted At,Notes
+")
     leads.forEach { lead ->
         val caller=users.firstOrNull { it.id==lead.assignedTo }?.name ?: lead.assignedTo
-        out.append(listOf(lead.name,lead.phone,lead.projectName,lead.status,caller,lead.convertedAt,lead.notes).joinToString(","){csvCell(it)}).append("\n")
+        out.append(listOf(lead.name,lead.phone,lead.projectName,lead.status,caller,lead.convertedAt,lead.notes).joinToString(","){csvCell(it)}).append("
+")
     }
     return out.toString()
 }
@@ -879,7 +881,9 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Lead Management",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));TextButton(onClick={showImport=true}){Text("Import CSV")};Button(onClick={showLead=true}){Text("+ Add")}}}
  item{OutlinedTextField(value=leadSearch,onValueChange={leadSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(14.dp),label={Text("Search leads")},placeholder={Text("Name, phone, project or notes")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(leadSearch.isNotBlank())IconButton(onClick={leadSearch=""}){Icon(Icons.Default.Close,"Clear search")}else null})}
   item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){OutlinedButton(onClick={leadStatusExpanded=true},modifier=Modifier.fillMaxWidth()){Text(leadStatusFilter,fontSize=10.sp,maxLines=1);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=leadStatusExpanded,onDismissRequest={leadStatusExpanded=false}){(listOf("All statuses","New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid")).forEach{option->DropdownMenuItem(text={Text(option)},onClick={leadStatusFilter=option;leadStatusExpanded=false})}}};Box(Modifier.weight(1f)){OutlinedButton(onClick={leadProjectExpanded=true},modifier=Modifier.fillMaxWidth()){Text(leadProjectFilter,fontSize=10.sp,maxLines=1);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=leadProjectExpanded,onDismissRequest={leadProjectExpanded=false}){(listOf("All projects")+projects.map{it.name}.distinct()).forEach{option->DropdownMenuItem(text={Text(option)},onClick={leadProjectFilter=option;leadProjectExpanded=false})}}}}}
- item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredAdminLeads.size} of ${leads.size} leads",fontSize=12.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={leadSearch="";leadStatusFilter="All statuses";leadProjectFilter="All projects"}){Text("Clear filters")}}}\n item{Row(verticalAlignment=Alignment.CenterVertically){Text("${selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet()).size} selected",fontSize=12.sp,color=violet,modifier=Modifier.weight(1f));TextButton(onClick={selectedLeadIds=if(filteredAdminLeads.isNotEmpty()&&filteredAdminLeads.all{it.id in selectedLeadIds})selectedLeadIds-filteredAdminLeads.map{it.id}.toSet() else selectedLeadIds+filteredAdminLeads.map{it.id}}){Text("Select all filtered")};TextButton(onClick={selectedLeadIds=emptySet()}){Text("Clear")}}}\n if(selectedLeadIds.isNotEmpty())item{Button(onClick={showBulkLeadActions=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(8.dp));Text("Bulk actions (${selectedLeadIds.size})")}}
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredAdminLeads.size} of ${leads.size} leads",fontSize=12.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={leadSearch="";leadStatusFilter="All statuses";leadProjectFilter="All projects"}){Text("Clear filters")}}}
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("${selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet()).size} selected",fontSize=12.sp,color=violet,modifier=Modifier.weight(1f));TextButton(onClick={selectedLeadIds=if(filteredAdminLeads.isNotEmpty()&&filteredAdminLeads.all{it.id in selectedLeadIds})selectedLeadIds-filteredAdminLeads.map{it.id}.toSet() else selectedLeadIds+filteredAdminLeads.map{it.id}}){Text("Select all filtered")};TextButton(onClick={selectedLeadIds=emptySet()}){Text("Clear")}}}
+ if(selectedLeadIds.isNotEmpty())item{Button(onClick={showBulkLeadActions=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(8.dp));Text("Bulk actions (${selectedLeadIds.size})")}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Filtered",filteredAdminLeads.size.toString(),Modifier.weight(1f));Stat("Unassigned",filteredAdminLeads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f));Stat("Assigned",filteredAdminLeads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f))}}
  item{OutlinedButton(onClick={val csv=buildLeadReportCsv(filteredAdminLeads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Filtered Leads");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share filtered leads CSV"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export filtered leads CSV")}}
  item{Tile("Distribute leads","Automatically distribute project leads among its assigned active callers",Icons.Default.Send){distributeProject=true}}
@@ -971,7 +975,8 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
   val monthConverted=currentMonthConversions(assigned);val remaining=(caller.target-monthConverted).coerceAtLeast(0);val progress=if(caller.target>0)(monthConverted*100/caller.target).coerceAtMost(100) else 0
    listOf(caller.name,caller.id,if(caller.active)"Active" else "Inactive",assigned.size,connected,interested,converted,callbacks,if(assigned.isEmpty())0 else connected*100/assigned.size,if(assigned.isEmpty())0 else converted*100/assigned.size,monthConverted,caller.target,remaining,progress).joinToString(","){csvCell(it.toString())}
  }
- val csv=(listOf("Caller Name,Login ID,Account Status,Assigned Leads,Connected,Interested,Converted,Callbacks,Connect Rate %,Conversion Rate %,This Month Converted,Monthly Target,Target Remaining,Target Achievement %")+rows).joinToString("\n")
+ val csv=(listOf("Caller Name,Login ID,Account Status,Assigned Leads,Connected,Interested,Converted,Callbacks,Connect Rate %,Conversion Rate %,This Month Converted,Monthly Target,Target Remaining,Target Achievement %")+rows).joinToString("
+")
  val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Caller Performance");putExtra(Intent.EXTRA_TEXT,csv)}
  c.startActivity(Intent.createChooser(send,"Share caller performance CSV"))
  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Caller Performance CSV")}}
@@ -988,7 +993,29 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  if(showImport)ImportLeadsDialog(projects,{showImport=false}){imported->val seen=leads.map{leadDuplicateKey(it)}.toMutableSet();val fresh=imported.filter{seen.add(leadDuplicateKey(it))};leads=leads+fresh;saveLeads(c,leads);record("Imported ${fresh.size} leads; skipped ${imported.size-fresh.size} duplicates");showImport=false;notice="${fresh.size} leads imported. ${imported.size-fresh.size} duplicate phone/project rows skipped."}
  if(distributeProject)DistributeLeadsDialog(projects,{distributeProject=false}){projectName->val eligible=assignments.filter{it.projectName==projectName}.mapNotNull{a->users.firstOrNull{it.id==a.userId&&it.role=="Caller"&&it.active}}.distinctBy{it.id};val pending=leads.filter{it.projectName==projectName&&it.assignedTo.isBlank()};if(eligible.isEmpty())notice="No active callers are assigned to this project." else if(pending.isEmpty())notice="No unassigned leads in this project." else{val counts=eligible.associate{it.id to leads.count{l->l.projectName==projectName&&l.assignedTo==it.id}}.toMutableMap();var next=0;val updated=leads.map{l->if(l.projectName==projectName&&l.assignedTo.isBlank()){val target=eligible.sortedBy{counts[it.id]?:0}[next%eligible.size];counts[target.id]=(counts[target.id]?:0)+1;next++;l.copy(assignedTo=target.id)}else l};leads=updated;saveLeads(c,leads);record("Distributed ${pending.size} leads in ${projectName} among ${eligible.size} callers");notice="${pending.size} leads distributed among ${eligible.size} active callers."};distributeProject=false}
 
- if(showBulkLeadActions)BulkLeadActionsDialog(selectedLeadIds.size,users,{showBulkLeadActions=false}){callerId,status->val chosenIds=selectedLeadIds;leads=leads.map{lead->if(lead.id in chosenIds){val changed=if(status=="No change")lead else withLeadStatus(lead,status,"");changed.copy(assignedTo=callerId)}else lead};saveLeads(c,leads);record("Bulk updated ${chosenIds.size} leads: caller ${callerId.ifBlank{"Unassigned"}}, status ${status}");selectedLeadIds=emptySet();showBulkLeadActions=false;notice="Bulk action applied to ${chosenIds.size} leads."}\n if(projectTarget!=null)AssignProjectDialog(projectTarget!!,users,{projectTarget=null}){leadId->projects=projects.map{if(it.name==projectTarget!!.name)it.copy(leadId=leadId)else it};saveProjects(c,projects);projectTarget=null;notice="Project assigned to Team Lead."}
+ if(showBulkLeadActions) {
+    BulkLeadActionsDialog(
+        count=selectedLeadIds.size,
+        users=users,
+        close={showBulkLeadActions=false},
+        apply={callerId,status->
+            val chosenIds=selectedLeadIds
+            leads=leads.map { lead ->
+                if(lead.id in chosenIds) {
+                    val changed=if(status=="No change") lead else withLeadStatus(lead,status,"")
+                    changed.copy(assignedTo=callerId)
+                } else lead
+            }
+            saveLeads(c,leads)
+            val callerLabel=if(callerId.isBlank()) "Unassigned" else (users.firstOrNull{it.id==callerId}?.name ?: callerId)
+            record("Bulk updated ${chosenIds.size} leads: caller $callerLabel, status $status")
+            selectedLeadIds=emptySet()
+            showBulkLeadActions=false
+            notice="Bulk action applied to ${chosenIds.size} leads."
+        }
+    )
+}
+ if(projectTarget!=null)AssignProjectDialog(projectTarget!!,users,{projectTarget=null}){leadId->projects=projects.map{if(it.name==projectTarget!!.name)it.copy(leadId=leadId)else it};saveProjects(c,projects);projectTarget=null;notice="Project assigned to Team Lead."}
  if(targetEdit!=null)CallerTargetDialog(targetEdit!!,{targetEdit=null}){target->change(users.map{if(it.id==targetEdit!!.id)it.copy(target=target)else it});record("Updated caller target: ${targetEdit!!.name} = ${target}");targetEdit=null;notice="Caller target saved."}
  if(callerTarget!=null)AssignCallerDialog(callerTarget!!,users,projects,assignments.firstOrNull{it.userId==callerTarget!!.id},{callerTarget=null}){a->assignments=assignments.filterNot{it.userId==a.userId}+a;saveAssignments(c,assignments);callerTarget=null;notice="Caller assigned to Team Lead and project."}
  if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->change(users.map{if(it.id==selected!!.id)it.copy(permissions=perms)else it});selected=null;notice="Team Lead permissions saved on this device."}
@@ -1334,4 +1361,51 @@ private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String,String)->U
 }
 
 
-@Composable private fun BulkLeadActionsDialog(count:Int,users:List<User>,close:()->Unit,apply:(String,String)->Unit){\n var callerId by remember{mutableStateOf("")};var status by remember{mutableStateOf("No change")};var callerExpanded by remember{mutableStateOf(false)};var statusExpanded by remember{mutableStateOf(false)};val callers=users.filter{it.role=="Caller"&&it.active}\n AlertDialog(onDismissRequest=close,title={Text("Bulk actions • $count leads")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text("Assign all selected leads to one caller and optionally update their status. Choose Unassigned to clear current assignments.",fontSize=12.sp,color=muted);Box{OutlinedButton(onClick={callerExpanded=true},modifier=Modifier.fillMaxWidth()){Text(if(callerId.isBlank())"Unassigned" else callers.firstOrNull{it.id==callerId}?.name?: "Select caller");Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=callerExpanded,onDismissRequest={callerExpanded=false}){DropdownMenuItem(text={Text("Unassigned")},onClick={callerId="";callerExpanded=false});callers.forEach{u->DropdownMenuItem(text={Text(u.name)},onClick={callerId=u.id;callerExpanded=false})}}};Box{OutlinedButton(onClick={statusExpanded=true},modifier=Modifier.fillMaxWidth()){Text("Status: $status");Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=statusExpanded,onDismissRequest={statusExpanded=false}){(listOf("No change","New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Interested","Not Interested","Converted","Invalid")).forEach{v->DropdownMenuItem(text={Text(v)},onClick={status=v;statusExpanded=false})}}}}},confirmButton={Button(onClick={apply(callerId,status)}){Text("Apply to $count leads")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})\n}\n
+@Composable
+private fun BulkLeadActionsDialog(
+    count:Int,
+    users:List<User>,
+    close:()->Unit,
+    apply:(String,String)->Unit
+) {
+    var callerId by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("No change") }
+    var callerExpanded by remember { mutableStateOf(false) }
+    var statusExpanded by remember { mutableStateOf(false) }
+    val callers=users.filter { it.role=="Caller" && it.active }
+    val statusOptions=listOf("No change","New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Interested","Not Interested","Converted","Invalid")
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Bulk actions • $count leads")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Text("Assign all selected leads to one caller and optionally update their status. Choose Unassigned to clear current assignments.",fontSize=12.sp,color=muted)
+                Box {
+                    OutlinedButton(onClick={callerExpanded=true},modifier=Modifier.fillMaxWidth()) {
+                        Text(if(callerId.isBlank()) "Unassigned" else (callers.firstOrNull{it.id==callerId}?.name ?: "Select caller"))
+                        Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    DropdownMenu(expanded=callerExpanded,onDismissRequest={callerExpanded=false}) {
+                        DropdownMenuItem(text={Text("Unassigned")},onClick={callerId="";callerExpanded=false})
+                        callers.forEach { user ->
+                            DropdownMenuItem(text={Text(user.name)},onClick={callerId=user.id;callerExpanded=false})
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick={statusExpanded=true},modifier=Modifier.fillMaxWidth()) {
+                        Text("Status: $status")
+                        Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    DropdownMenu(expanded=statusExpanded,onDismissRequest={statusExpanded=false}) {
+                        statusOptions.forEach { option ->
+                            DropdownMenuItem(text={Text(option)},onClick={status=option;statusExpanded=false})
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton={Button(onClick={apply(callerId,status)}){Text("Apply to $count leads")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
+}
