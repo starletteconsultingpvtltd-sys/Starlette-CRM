@@ -2017,21 +2017,45 @@ private fun AttendanceCard(c:Context,me:User){
 @Composable
 private fun AttendanceOverview(c:Context,users:List<User>){
     var refresh by remember{mutableIntStateOf(0)}
-    val today=remember(refresh){loadAttendance(c).filter{it.date==attendanceDate()}.sortedByDescending{it.checkIn}}
+    var dateFilter by remember{mutableStateOf(attendanceDate())}
+    var roleFilter by remember{mutableStateOf("All roles")}
+    var search by remember{mutableStateOf("")}
+    var roleExpanded by remember{mutableStateOf(false)}
+    val allRows=remember(refresh){loadAttendance(c).sortedByDescending{it.checkIn}}
+    val filtered=allRows.filter{entry->
+        (dateFilter.isBlank()||entry.date==dateFilter.trim()) &&
+        (roleFilter=="All roles"||entry.role==roleFilter) &&
+        (search.isBlank()||entry.name.contains(search,true)||entry.userId.contains(search,true))
+    }
+    val working=filtered.count{it.checkOut==0L&&it.breakStart==0L}
+    val onBreak=filtered.count{it.checkOut==0L&&it.breakStart>0L}
+    val completed=filtered.count{it.checkOut>0L}
     Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){Text("Today's Attendance",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")};TextButton(onClick={shareAttendanceCsv(c,loadAttendance(c))}){Text("Export CSV")}}
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Checked in",today.count{it.checkOut==0L}.toString(),Modifier.weight(1f));Stat("On break",today.count{it.breakStart>0L}.toString(),Modifier.weight(1f));Stat("Completed",today.count{it.checkOut>0L}.toString(),Modifier.weight(1f))}
-            if(today.isEmpty())Text("No attendance recorded yet today.",fontSize=12.sp,color=muted)
-            today.forEach{entry->
+            Row(verticalAlignment=Alignment.CenterVertically){Text("Attendance Management",fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={refresh++}){Text("Refresh")}}
+            OutlinedTextField(value=dateFilter,onValueChange={dateFilter=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Date filter (YYYY-MM-DD)")},placeholder={Text("Blank = all dates")},trailingIcon={if(dateFilter.isNotBlank())IconButton(onClick={dateFilter=""}){Icon(Icons.Default.Close,"Clear date")}else null})
+            OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search staff name or login ID")},leadingIcon={Icon(Icons.Default.Search,null)})
+            Box{OutlinedButton(onClick={roleExpanded=true},modifier=Modifier.fillMaxWidth()){Text(roleFilter);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=roleExpanded,onDismissRequest={roleExpanded=false}){listOf("All roles","Admin","Team Lead","Caller").forEach{option->DropdownMenuItem(text={Text(option)},onClick={roleFilter=option;roleExpanded=false})}}}
+            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Stat("Working",working.toString(),Modifier.weight(1f));Stat("On break",onBreak.toString(),Modifier.weight(1f));Stat("Completed",completed.toString(),Modifier.weight(1f))}
+            Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filtered.size} of ${allRows.size} records",fontSize=11.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={dateFilter=attendanceDate();roleFilter="All roles";search=""}){Text("Today / Reset")}}
+            OutlinedButton(onClick={shareAttendanceCsv(c,filtered)},modifier=Modifier.fillMaxWidth(),enabled=filtered.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Attendance CSV")}
+            if(filtered.isEmpty())Text("No attendance records match these filters.",fontSize=12.sp,color=muted)
+            filtered.forEach{entry->
                 val status=when{entry.checkOut>0L->"Checked out";entry.breakStart>0L->"On break";else->"Working"}
+                val breakTotal=entry.breakMs+(if(entry.breakStart>0L)System.currentTimeMillis()-entry.breakStart else 0L)
+                val workEnd=if(entry.checkOut>0L)entry.checkOut else System.currentTimeMillis()
+                val workTotal=(workEnd-entry.checkIn-breakTotal).coerceAtLeast(0L)
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){Text(entry.name,fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp);Text(entry.role+" • "+attendanceClock(entry.checkIn)+" to "+attendanceClock(entry.checkOut),fontSize=10.sp,color=muted)}
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text(entry.name,fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp)
+                        Text("${entry.role} • ${entry.date}",fontSize=10.sp,color=violet)
+                        Text("${attendanceClock(entry.checkIn)} – ${attendanceClock(entry.checkOut)}  •  Work ${attendanceDuration(workTotal)}  •  Break ${attendanceDuration(breakTotal)}",fontSize=10.sp,color=muted)
+                    }
                     Text(status,fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                 }
                 Divider(color=lavender)
             }
-            Text("Attendance is stored locally on this device. Staff should check in/out on the same device for Admin visibility.",fontSize=10.sp,color=muted)
+            Text("Attendance records are stored locally on this device. Remote staff devices are not synced.",fontSize=10.sp,color=muted)
         }
     }
 }
