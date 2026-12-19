@@ -33,7 +33,7 @@ private val ink=Color(0xFF252344); private val muted=Color(0xFF85839B); private 
 data class User(val id:String,val name:String,val role:String,val pass:String,val active:Boolean=true,val permissions:Set<String> = emptySet())
 data class Project(val name:String,val client:String,val status:String="Active",val leadId:String="")
 data class Assignment(val userId:String,val leadId:String,val projectName:String)
-data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="")
+data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="",val callbackAt:String="")
 data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String)
 data class AuditEntry(val id:String,val action:String,val createdAt:String)
 private fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"),o.optString("leadId",""))}}
@@ -44,8 +44,8 @@ private fun loadAudit(c:Context):List<AuditEntry>{val a=JSONArray(c.getSharedPre
 private fun saveAudit(c:Context,entries:List<AuditEntry>){val a=JSONArray();entries.take(200).forEach{a.put(JSONObject().put("id",it.id).put("action",it.action).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("audit",a.toString()).apply()}
 private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("notices","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);TeamNotice(o.getString("id"),o.getString("title"),o.getString("message"),o.optString("createdAt"))}}
 private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
-private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"))}}
-private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
+private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"),o.optString("callbackAt"))}}
+private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun createBackupJson(c:Context):String {
     val prefs=c.getSharedPreferences("crm",0)
     val keys=listOf("users","projects","assignments","leads","notices","audit")
@@ -183,7 +183,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     Text("Status: $selectedLeadFilter")
                 }
                 DropdownMenu(expanded=leadFilterExpanded,onDismissRequest={leadFilterExpanded=false}) {
-                    (listOf("All statuses","New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")).forEach { status ->
+                    (listOf("All statuses","New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid")).forEach { status ->
                         DropdownMenuItem(text={Text(status)},onClick={selectedLeadFilter=status;leadFilterExpanded=false})
                     }
                 }
@@ -272,9 +272,9 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         item{Text("Note: Changes are saved to this device's local CRM data. Refresh to reload updated assignments.",fontSize=10.sp,color=muted)}
     }
     selectedStatusLead?.let{lead->
-        LeadStatusDialog(lead,{selectedStatusLead=null}){status->
+        LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(status=status)else it})
+            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(status=status,callbackAt=callbackAt)else it})
             selectedStatusLead=null
             refresh++
         }
@@ -468,7 +468,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             }
         }
         item{Text("Lead Status Overview",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
-        val statusNames=listOf("New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")
+        val statusNames=listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid")
         items(statusNames){status->
             val count=leads.count{it.status==status}
             Row(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(10.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
@@ -479,9 +479,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
     }
     selectedStatusLead?.let{lead->
-        LeadStatusDialog(lead,{selectedStatusLead=null}){status->
+        LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(status=status)else it})
+            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(status=status,callbackAt=callbackAt)else it})
             selectedStatusLead=null
             refresh++
         }
@@ -604,7 +604,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  "Reports"->{
  item{Text("Performance reports",fontWeight=FontWeight.Bold,fontSize=19.sp,color=ink)}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Total leads",leads.size.toString(),Modifier.weight(1f));Stat("Assigned",leads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f));Stat("Unassigned",leads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))}}
- item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Lead status breakdown",fontWeight=FontWeight.SemiBold,color=ink);val statusNames=listOf("New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid");statusNames.forEach{status->Row(verticalAlignment=Alignment.CenterVertically){Text(status,color=muted,fontSize=12.sp,modifier=Modifier.weight(1f));Text(leads.count{it.status==status}.toString(),fontWeight=FontWeight.Bold,color=ink)}}}}}
+ item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Lead status breakdown",fontWeight=FontWeight.SemiBold,color=ink);val statusNames=listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid");statusNames.forEach{status->Row(verticalAlignment=Alignment.CenterVertically){Text(status,color=muted,fontSize=12.sp,modifier=Modifier.weight(1f));Text(leads.count{it.status==status}.toString(),fontWeight=FontWeight.Bold,color=ink)}}}}}
  item{Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Project-wise lead summary",fontWeight=FontWeight.SemiBold,color=ink);if(projects.isEmpty())Text("No projects created yet.",color=muted,fontSize=12.sp);projects.forEach{project->val projectLeads=leads.filter{it.projectName==project.name};Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(project.name,fontWeight=FontWeight.Medium,color=ink);Text(project.client,fontSize=11.sp,color=muted)};Column(horizontalAlignment=Alignment.End){Text(projectLeads.size.toString()+" leads",fontWeight=FontWeight.SemiBold,color=ink);Text(projectLeads.count{it.assignedTo.isNotBlank()}.toString()+" assigned",fontSize=11.sp,color=violet)}}}}}}
  item{Button(onClick={val csv=buildLeadReportCsv(leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Lead Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share lead report"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export / Share Lead CSV")}}
  item{Text("Report data is based on leads currently saved on this device. Calling time, attendance and caller productivity reports will be added with those tracking features.",fontSize=11.sp,color=muted)}
@@ -624,7 +624,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->change(users.map{if(it.id==selected!!.id)it.copy(permissions=perms)else it});selected=null;notice="Team Lead permissions saved on this device."}
  if(resetTarget!=null)ResetPasswordDialog(resetTarget!!,{resetTarget=null}){pw->change(users.map{if(it.id==resetTarget!!.id)it.copy(pass=hash(pw))else it});record("Reset password for account: ${resetTarget!!.name}");resetTarget=null;notice="Password reset on this device. Share the new password securely."}
  if(removeTarget!=null)AlertDialog(onDismissRequest={removeTarget=null},title={Text("Remove account?")},text={Text("This will remove ${removeTarget!!.name} from this device. They will no longer be able to log in here.")},confirmButton={TextButton(onClick={change(users.filterNot{it.id==removeTarget!!.id});record("Removed account: ${removeTarget!!.name}");removeTarget=null;notice="Account removed from this device."}){Text("Remove",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={removeTarget=null}){Text("Cancel")}})
- if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status->leads=leads.map{if(it.id==leadStatusTarget!!.id)it.copy(status=status)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
+ if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status,callbackAt->leads=leads.map{if(it.id==leadStatusTarget!!.id)it.copy(status=status,callbackAt=callbackAt)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
  if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This will permanently remove "+deleteLeadTarget!!.name+" from this device.")},confirmButton={TextButton(onClick={leads=leads.filterNot{it.id==deleteLeadTarget!!.id};saveLeads(c,leads);record("Deleted lead: ${deleteLeadTarget!!.name}");deleteLeadTarget=null;notice="Lead deleted."}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
 
  if(showSecurity)AdminPasswordDialog(me,{showSecurity=false}){newPassword->change(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it});record("Admin changed own password");showSecurity=false;notice="Admin password updated successfully."}
@@ -917,15 +917,23 @@ private fun LeadNotesDialog(lead:CrmLead,close:()->Unit,save:(String)->Unit){
 }
 
 @Composable
-private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String)->Unit){
-    val statuses=listOf("New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")
+private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String,String)->Unit){
+    val statuses=listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid")
     var chosen by remember{mutableStateOf(lead.status)}
+    var callbackDate by remember{mutableStateOf(lead.callbackAt.substringBefore(" ").takeIf{it.isNotBlank()}?:"")}
+    var callbackTime by remember{mutableStateOf(lead.callbackAt.substringAfter(" ","").takeIf{it.isNotBlank()}?:"")}
+    var callbackError by remember{mutableStateOf("")}
     AlertDialog(
         onDismissRequest=close,
         title={Text("Update lead status")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink)
+                if(chosen=="Schedule Call Back"){
+                    OutlinedTextField(callbackDate,{callbackDate=it;callbackError=""},label={Text("Callback date (YYYY-MM-DD)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(callbackTime,{callbackTime=it;callbackError=""},label={Text("Callback time (HH:MM, 24-hour)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    if(callbackError.isNotBlank())Text(callbackError,color=Color(0xFFD45B68),fontSize=12.sp)
+                }
                 statuses.forEach{status->
                     Row(
                         modifier=Modifier.fillMaxWidth().clickable{chosen=status}.padding(vertical=4.dp),
@@ -937,7 +945,10 @@ private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String)->Unit){
                 }
             }
         },
-        confirmButton={Button(onClick={save(chosen)}){Text("Save status")}},
+        confirmButton={Button(onClick={
+            if(chosen=="Schedule Call Back" && (!callbackDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) || !callbackTime.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")))) callbackError="Enter a valid date and time for the callback."
+            else save(chosen,if(chosen=="Schedule Call Back") "$callbackDate $callbackTime" else "")
+        }){Text("Save status")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
     )
 }
