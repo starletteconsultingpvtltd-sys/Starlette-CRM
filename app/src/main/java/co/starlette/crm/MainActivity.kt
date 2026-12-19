@@ -35,7 +35,7 @@ data class Project(val name:String,val client:String,val status:String="Active",
 data class Team(val id:String,val name:String,val leadId:String,val projectName:String)
 data class Assignment(val userId:String,val leadId:String,val projectName:String,val teamId:String="")
 data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="",val callbackAt:String="",val convertedAt:String="")
-data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String)
+data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String,val audience:String="All")
 data class AuditEntry(val id:String,val action:String,val createdAt:String)
 data class AttendanceEntry(val userId:String,val name:String,val role:String,val date:String,val checkIn:Long,val checkOut:Long=0L,val breakStart:Long=0L,val breakMs:Long=0L)
 private fun attendanceDate():String=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
@@ -72,8 +72,8 @@ private fun loadTeams(c:Context):List<Team>{val a=JSONArray(c.getSharedPreferenc
 private fun saveTeams(c:Context,rows:List<Team>){val a=JSONArray();rows.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("leadId",it.leadId).put("projectName",it.projectName))};c.getSharedPreferences("crm",0).edit().putString("teams",a.toString()).apply()}
 private fun loadAudit(c:Context):List<AuditEntry>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("audit","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);AuditEntry(o.getString("id"),o.getString("action"),o.optString("createdAt"))}}
 private fun saveAudit(c:Context,entries:List<AuditEntry>){val a=JSONArray();entries.take(200).forEach{a.put(JSONObject().put("id",it.id).put("action",it.action).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("audit",a.toString()).apply()}
-private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("notices","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);TeamNotice(o.getString("id"),o.getString("title"),o.getString("message"),o.optString("createdAt"))}}
-private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
+private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("notices","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);TeamNotice(o.getString("id"),o.getString("title"),o.getString("message"),o.optString("createdAt"),o.optString("audience","All"))}}
+private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt).put("audience",it.audience))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
 private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"),o.optString("callbackAt"),o.optString("convertedAt"))}}
 private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo).put("callbackAt",it.callbackAt).put("convertedAt",it.convertedAt))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun createBackupJson(c:Context):String {
@@ -409,7 +409,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
     val searchedCallbacks=scheduledCallbacks.filter{it.name.contains(callbackSearch.trim(),true)||it.phone.contains(callbackSearch.trim(),true)||it.projectName.contains(callbackSearch.trim(),true)}
     val visibleCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->isCallbackOverdue(lead.callbackAt);"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(lead.callbackAt);"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
-    val notices=remember(refresh){loadNotices(c).asReversed()}
+    val notices=remember(refresh){loadNotices(c).filter{it.audience=="All"||it.audience=="Callers"}.asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -759,7 +759,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
     val projectNames=projects.map{it.name}.toSet()
     val leads=remember(refresh){loadLeads(c).filter{it.projectName in projectNames}}
-    val notices=remember(refresh){loadNotices(c).asReversed()}
+    val notices=remember(refresh){loadNotices(c).filter{it.audience=="All"||it.audience=="Team Leads"}.asReversed()}
     val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
@@ -1583,7 +1583,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team Announcements",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={showNotice=true}){Text("+ New")}}}
  item{Text("Announcements are saved on this device. They will appear in Team Lead and Caller panels when those panels are enabled.",fontSize=12.sp,color=muted)}
  if(notices.isEmpty())item{Text("No announcements yet. Publish your first team update.",color=muted)}
- items(notices){noticeItem->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text(noticeItem.title,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={notices=notices.filterNot{it.id==noticeItem.id};saveNotices(c,notices);record("Deleted announcement: ${noticeItem.title}")}){Text("Delete",color=Color(0xFFD45B68))}};Text(noticeItem.message,color=muted,fontSize=13.sp);Text(noticeItem.createdAt,fontSize=10.sp,color=violet)}}}
+ items(notices){noticeItem->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text(noticeItem.title,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={notices=notices.filterNot{it.id==noticeItem.id};saveNotices(c,notices);record("Deleted announcement: ${noticeItem.title}")}){Text("Delete",color=Color(0xFFD45B68))}};Text(noticeItem.message,color=muted,fontSize=13.sp);Text(noticeItem.audience+" • "+noticeItem.createdAt,fontSize=10.sp,color=violet)}}}
  }
  "Reports"->{
  val reportStatuses=listOf("All statuses","New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid")
@@ -1721,7 +1721,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  }
  }
  if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.trim().equals(i.trim(),true)})notice="Login ID already exists. Choose another ID." else{change(users+User(i.trim(),n.trim(),r,hash(p)));record("Created ${r} account: ${n} (${i})");notice="Account created on this device. Share credentials securely.";add=false}}
- if(showNotice)NoticeDialog({showNotice=false}){title,message->val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());notices=listOf(TeamNotice(System.currentTimeMillis().toString(),title,message,stamp))+notices;saveNotices(c,notices);record("Published announcement: ${title}");showNotice=false;notice="Announcement published on this device."}
+ if(showNotice)NoticeDialog({showNotice=false}){title,message,audience->val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());notices=listOf(TeamNotice(System.currentTimeMillis().toString(),title,message,stamp,audience))+notices;saveNotices(c,notices);record("Published ${audience} announcement: ${title}");showNotice=false;notice="Announcement published on this device for: ${audience}."}
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);record("Created project: ${name} for ${client}");showProject=false}}
  if(editProjectTarget!=null)EditProjectDialog(editProjectTarget!!,{editProjectTarget=null}){name,client->val oldName=editProjectTarget!!.name;if(projects.any{it.name!=oldName&&it.name.equals(name,true)})notice="Project name already exists." else{projects=projects.map{if(it.name==oldName)it.copy(name=name,client=client)else it};leads=leads.map{if(it.projectName==oldName)it.copy(projectName=name)else it};assignments=assignments.map{if(it.projectName==oldName)it.copy(projectName=name)else it};saveProjects(c,projects);saveLeads(c,leads);saveAssignments(c,assignments);record("Edited project: ${oldName} → ${name}; linked leads and assignments updated");editProjectTarget=null;notice="Project updated. Linked leads and caller assignments were kept."}}
  if(showLead)LeadDialog(projects,{showLead=false}){name,phone,project,notes->val candidate=CrmLead(System.currentTimeMillis().toString(),name,phone,project,notes);if(leads.any{leadDuplicateKey(it)==leadDuplicateKey(candidate)}){notice="This phone number already exists in the selected project."}else{leads=leads+candidate;saveLeads(c,leads);record("Added lead: ${name} to ${project}");showLead=false;notice="Lead added."}}
@@ -1916,17 +1916,21 @@ private fun AdminPasswordDialog(user:User,close:()->Unit,save:(String)->Unit){
 }
 
 @Composable
-private fun NoticeDialog(close:()->Unit,publish:(String,String)->Unit){
+private fun NoticeDialog(close:()->Unit,publish:(String,String,String)->Unit){
     var title by remember{mutableStateOf("")}
     var message by remember{mutableStateOf("")}
+    var audience by remember{mutableStateOf("All")}
+    var expanded by remember{mutableStateOf(false)}
     AlertDialog(
         onDismissRequest=close,
         title={Text("New team announcement")},
         text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             OutlinedTextField(title,{title=it},label={Text("Announcement title")},singleLine=true,modifier=Modifier.fillMaxWidth())
             OutlinedTextField(message,{message=it},label={Text("Message")},modifier=Modifier.fillMaxWidth(),minLines=3)
+            Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text("Audience: $audience");Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){listOf("All","Team Leads","Callers").forEach{option->DropdownMenuItem(text={Text(option)},onClick={audience=option;expanded=false})}}}
+            Text("Choose who can see this announcement in their workspace.",fontSize=11.sp,color=muted)
         }},
-        confirmButton={Button(enabled=title.isNotBlank()&&message.isNotBlank(),onClick={publish(title.trim(),message.trim())}){Text("Publish")}},
+        confirmButton={Button(enabled=title.isNotBlank()&&message.isNotBlank(),onClick={publish(title.trim(),message.trim(),audience)}){Text("Publish")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
     )
 }
