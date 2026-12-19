@@ -3,6 +3,7 @@ package co.starlette.crm
 import android.os.Bundle
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -153,6 +154,19 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Text(lead.status,fontSize=11.sp,color=violet,fontWeight=FontWeight.Bold)
                     }
                     Text(lead.phone,fontSize=13.sp,color=ink)
+                    Button(
+                        onClick={
+                            val dialNumber=lead.phone.filter { it.isDigit() || it=='+' }
+                            if(dialNumber.isNotBlank()) c.startActivity(Intent(Intent.ACTION_DIAL,Uri.parse("tel:$dialNumber")))
+                        },
+                        enabled=lead.phone.any { it.isDigit() },
+                        modifier=Modifier.fillMaxWidth(),
+                        contentPadding=PaddingValues(vertical=7.dp)
+                    ){
+                        Icon(Icons.Default.Call,null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Call lead")
+                    }
                     Text(lead.projectName,fontSize=11.sp,color=muted)
                     if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
