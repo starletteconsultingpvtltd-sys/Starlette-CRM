@@ -180,6 +180,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 }
             }
         }
+        item{Text("Showing ${visibleLeads.size} of ${leads.size} assigned leads",fontSize=11.sp,color=muted,fontWeight=FontWeight.Medium)}
         if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
         items(orderedVisibleLeads.take(100)){lead->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
