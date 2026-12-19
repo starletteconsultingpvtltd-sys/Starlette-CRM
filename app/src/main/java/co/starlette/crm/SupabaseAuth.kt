@@ -93,6 +93,7 @@ internal object SupabaseAuth {
                 .putString("access_token", access)
                 .putString("refresh_token", refresh)
                 .putString("user_id", userId)
+                .putString("crm_role", role)
                 .apply()
             SupabaseLoginResult(crmUser, access, refresh, null)
         } catch (e: Exception) {
