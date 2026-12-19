@@ -326,6 +326,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val leads=remember(refresh){loadLeads(c).filter{it.projectName in projectNames}}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
+    val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -408,6 +409,26 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Stat("Follow-ups",followUps.toString(),Modifier.weight(1f))
                         Stat("Converted",converted.toString(),Modifier.weight(1f))
                     }
+                }
+            }
+        }
+        item{
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
+                Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(scheduledCallbacks.size.toString(),Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
+            }
+        }
+        if(scheduledCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No team callbacks scheduled.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+        items(scheduledCallbacks,key={it.id}){callback->
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
+                Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
+                        Text(callback.phone,fontSize=12.sp,color=muted)
+                        Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
+                        Text("Caller: "+(team.firstOrNull{it.id==callback.assignedTo}?.name ?: "Unassigned")+" • "+callback.projectName,fontSize=10.sp,color=muted)
+                    }
+                    Icon(Icons.Default.Schedule,null,tint=violet)
                 }
             }
         }
