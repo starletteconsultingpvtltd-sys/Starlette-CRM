@@ -415,6 +415,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 @Composable
 private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
+    var callerSection by remember{mutableStateOf("Overview")}
     var search by remember{mutableStateOf("")}
     var selectedLeadFilter by remember{mutableStateOf("All statuses")}
     var leadFilterExpanded by remember{mutableStateOf(false)}
@@ -470,7 +471,16 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Spacer(Modifier.height(8.dp))
             Text("Welcome, "+me.name,fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                listOf("Overview","Callbacks","Projects","My Leads","Updates").forEach{section->
+                    TextButton(onClick={callerSection=section},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=1.dp,vertical=4.dp)){
+                        Text(section,fontSize=9.sp,fontWeight=if(callerSection==section)FontWeight.Bold else FontWeight.Normal,color=if(callerSection==section)violet else muted,maxLines=1)
+                    }
+                }
+            }
         }
+        if(callerSection=="Overview"){
         item{AttendanceCard(c,me)}
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -511,6 +521,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 }
             }
         }
+        }
+        if(callerSection=="Callbacks"){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
@@ -560,6 +572,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 }
             }
         }
+        }
+        if(callerSection=="Projects"){
         item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(projects.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No projects assigned yet. Please contact your Team Lead.",Modifier.padding(14.dp),color=muted)}}
         items(projects){project->
@@ -571,6 +585,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 }
             }
         }
+        }
+        if(callerSection=="My Leads"){
         item{
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("My Leads",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)
@@ -699,6 +715,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 }
             }
         }
+        }
+        if(callerSection=="Updates"){
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Text("No announcements yet.",fontSize=12.sp,color=muted)}
         items(notices){notice->
@@ -711,6 +729,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             }
         }
         item{Text("Note: Changes are saved to this device's local CRM data. Refresh to reload updated assignments.",fontSize=10.sp,color=muted)}
+        }
     }
     if(showCallerBulkStatus)CallerBulkStatusDialog(
         count=selectedVisibleCallerLeads.size,
