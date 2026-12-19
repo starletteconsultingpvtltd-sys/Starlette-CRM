@@ -116,7 +116,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);logged=u;err=""}}
  else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
  else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
- else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all){logged=null}
+ else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all){logged=null}
  else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Button(onClick={logged=null}){Text("Logout")}}
 }
@@ -373,11 +373,12 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
 }
 
 @Composable
-private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
+private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
+    var selectedTargetCaller by remember{mutableStateOf<User?>(null)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
     var followUpSearch by remember{mutableStateOf("")}
@@ -390,6 +391,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val canViewFollowUps=me.permissions.isEmpty()||"View follow-ups" in me.permissions
     val canReassignLeads=me.permissions.isEmpty()||"Reassign leads" in me.permissions||"Assign leads" in me.permissions
     val canExportReports=me.permissions.isEmpty()||"Export Excel reports" in me.permissions
+    val canSetCallerTargets=me.permissions.isEmpty()||"Set caller targets" in me.permissions
     val canViewProjectData=me.permissions.isEmpty()||"View project data" in me.permissions
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
@@ -464,6 +466,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Text("ID: "+caller.id+" • "+(a?.projectName?: "Project not set"),fontSize=10.sp,color=muted)
                     }
                     Text("$callerLeads leads",fontSize=11.sp,color=violet)
+                    if(canSetCallerTargets){
+                        TextButton(onClick={selectedTargetCaller=caller}){Text("Set target",fontSize=11.sp)}
+                    }
                 }
             }
         }
@@ -661,6 +666,13 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             }
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
+    }
+    selectedTargetCaller?.let{caller->
+        CallerTargetDialog(caller,{selectedTargetCaller=null}){target->
+            updateUsers(users.map{if(it.id==caller.id)it.copy(target=target)else it})
+            selectedTargetCaller=null
+            refresh++
+        }
     }
     selectedStatusLead?.let{lead->
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
@@ -1010,6 +1022,23 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
  if(confirm.isNotEmpty()&&p!=confirm)Text("Passwords do not match.",color=Color(0xFFD45B68),fontSize=12.sp)
  }},confirmButton={Button(enabled=ready,onClick={create(n.trim(),r,cleanId,p)}){Text("Create")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
+@Composable
+private fun CallerTargetDialog(user:User,close:()->Unit,save:(Int)->Unit){
+    var target by remember{mutableStateOf(if(user.target>0)user.target.toString() else "")}
+    val valid=target.toIntOrNull()?.let{it in 1..100000}==true
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Monthly target • "+user.name)},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Set this caller's monthly conversion target.",fontSize=12.sp,color=muted)
+            OutlinedTextField(value=target,onValueChange={value->target=value.filter{it.isDigit()}.take(6)},label={Text("Monthly conversion target")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(target.isNotBlank()&&!valid)Text("Enter a target between 1 and 100000.",fontSize=11.sp,color=Color(0xFFD45B68))
+        }},
+        confirmButton={Button(enabled=valid,onClick={save(target.toInt())}){Text("Save target")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
+}
+
 @Composable private fun Stat(label:String,value:String,mod:Modifier){Surface(modifier=mod,color=Color.White,shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(15.dp)){Text(value,fontSize=26.sp,fontWeight=FontWeight.Bold,color=ink);Text(label,fontSize=11.sp,color=muted)}}}
 @Composable private fun Tile(title:String,desc:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){Surface(color=Color.White,shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().clickable{click()}){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=violet);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.SemiBold,color=ink);Text(desc,fontSize=11.sp,color=muted)};Icon(Icons.Default.ChevronRight,null,tint=muted)}}}
 
