@@ -101,6 +101,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
     val leads=remember(refresh){loadLeads(c).filter{it.assignedTo==me.id && it.projectName in projectNames}}
     val visibleLeads=leads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
+    val priorityOrder=listOf("Follow-up","New","Attempted","Not Connected")
+    val orderedVisibleLeads=visibleLeads.sortedBy{lead->priorityOrder.indexOf(lead.status).let{if(it<0)priorityOrder.size else it}}
     val connected=leads.count{it.status in listOf("Connected","Interested","Converted")}
     val followUps=leads.count{it.status=="Follow-up"}
     val notices=remember(refresh){loadNotices(c).asReversed()}
@@ -146,13 +148,14 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
         }
         if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
-        items(visibleLeads.take(100)){lead->
+        items(orderedVisibleLeads.take(100)){lead->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f))
                         Text(lead.status,fontSize=11.sp,color=violet,fontWeight=FontWeight.Bold)
                     }
+                    if(lead.status=="Follow-up") Text("PRIORITY FOLLOW-UP",fontSize=10.sp,color=Color(0xFFB56A20),fontWeight=FontWeight.Bold)
                     Text(lead.phone,fontSize=13.sp,color=ink)
                     Button(
                         onClick={
