@@ -1270,6 +1270,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{if(it.id==lead.id)withLeadStatus(it,status,callbackAt)else it})
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"TEAM LEAD STATUS UPDATE • ${lead.name} • $status${if(callbackAt.isNotBlank())" • $callbackAt" else ""} • ${me.name}",stamp))+loadAudit(c))
             selectedStatusLead=null
             refresh++
         }
@@ -1278,6 +1280,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         LeadNotesDialog(lead,{selectedNotesLead=null}){notes->
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(notes=notes)else it})
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"TEAM LEAD NOTES UPDATED • ${lead.name} • ${me.name}",stamp))+loadAudit(c))
             selectedNotesLead=null
             refresh++
         }
@@ -1287,6 +1291,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         ReassignLeadDialog(lead,eligibleCallers,{selectedReassignLead=null}){callerId->
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(assignedTo=callerId)else it})
+            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            val newCaller=team.firstOrNull{it.id==callerId}?.name ?: "Unassigned"
+            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"LEAD REASSIGNED • ${lead.name} • $newCaller • ${me.name}",stamp))+loadAudit(c))
             selectedReassignLead=null
             refresh++
         }
