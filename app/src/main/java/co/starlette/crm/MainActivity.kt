@@ -75,6 +75,7 @@ private fun isValidCallbackDate(value:String):Boolean {
         parsed!=null && format.format(parsed)==value
     } catch (_:Exception) { false }
 }
+private fun csvCell(value:String):String = "\"" + value.replace("\"", "\"\"") + "\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder()
     out.append("Lead Name,Phone,Project,Status,Assigned Caller,Notes\n")
