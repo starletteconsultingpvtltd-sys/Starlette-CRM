@@ -67,7 +67,7 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
     } catch (_:Exception) { false }
 }
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
-private fun csvCell(value:String)="\""+value.replace("\"","\"\"")+"\""
+private fun isValidCallbackDate(value:String):Boolean {\n    if(!value.matches(Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}"))) return false\n    val format=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).apply{isLenient=false}\n    return try { val parsed=format.parse(value); parsed!=null && format.format(parsed)==value } catch (_:Exception) { false }\n}\nprivate fun csvCell(value:String)="\""+value.replace("\"","\"\"")+"\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder()
     out.append("Lead Name,Phone,Project,Status,Assigned Caller,Notes\n")
@@ -1066,7 +1066,7 @@ private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String,String)->U
             }
         },
         confirmButton={Button(onClick={
-            if(chosen=="Schedule Call Back" && (!callbackDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) || !callbackTime.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")))) callbackError="Enter a valid date and time for the callback."
+            if(chosen=="Schedule Call Back" && (!isValidCallbackDate(callbackDate) || !callbackTime.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")))) callbackError="Enter a real calendar date and valid time for the callback."
             else save(chosen,if(chosen=="Schedule Call Back") "$callbackDate $callbackTime" else "")
         }){Text("Save status")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}}
