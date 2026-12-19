@@ -1373,7 +1373,6 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
   }
  }
 
- }
  "Team"->{
  val filteredTeamUsers=users.filter{u->val q=teamSearch.trim();(q.isBlank()||u.name.contains(q,true)||u.id.contains(q,true)||u.role.contains(q,true))&&(teamRoleFilter=="All roles"||u.role==teamRoleFilter)&&(teamStatusFilter=="All accounts"||(teamStatusFilter=="Active"&&u.active)||(teamStatusFilter=="Inactive"&&!u.active))}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={add=true}){Text("+ Add")}}}
