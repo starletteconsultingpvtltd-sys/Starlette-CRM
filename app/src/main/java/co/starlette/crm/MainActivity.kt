@@ -95,10 +95,10 @@ private fun currentMonthConversions(leads:List<CrmLead>):Int {
 private fun csvCell(value:String):String = "\"" + value.replace("\"", "\"\"") + "\""
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder()
-    out.append("Lead Name,Phone,Project,Status,Assigned Caller,Notes\n")
+    out.append("Lead Name,Phone,Project,Status,Assigned Caller,Converted At,Notes\n")
     leads.forEach { lead ->
         val caller=users.firstOrNull { it.id==lead.assignedTo }?.name ?: lead.assignedTo
-        out.append(listOf(lead.name,lead.phone,lead.projectName,lead.status,caller,lead.notes).joinToString(","){csvCell(it)}).append("\n")
+        out.append(listOf(lead.name,lead.phone,lead.projectName,lead.status,caller,lead.convertedAt,lead.notes).joinToString(","){csvCell(it)}).append("\n")
     }
     return out.toString()
 }
@@ -838,9 +838,10 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
   val interested=assigned.count{it.status=="Interested"}
   val converted=assigned.count{it.status=="Converted"}
   val callbacks=assigned.count{it.status=="Schedule Call Back"}
-  listOf(caller.name,caller.id,if(caller.active)"Active" else "Inactive",assigned.size,connected,interested,converted,callbacks,if(assigned.isEmpty())0 else connected*100/assigned.size,if(assigned.isEmpty())0 else converted*100/assigned.size).joinToString(","){csvCell(it.toString())}
+  val monthConverted=currentMonthConversions(assigned);val remaining=(caller.target-monthConverted).coerceAtLeast(0);val progress=if(caller.target>0)(monthConverted*100/caller.target).coerceAtMost(100) else 0
+   listOf(caller.name,caller.id,if(caller.active)"Active" else "Inactive",assigned.size,connected,interested,converted,callbacks,if(assigned.isEmpty())0 else connected*100/assigned.size,if(assigned.isEmpty())0 else converted*100/assigned.size,monthConverted,caller.target,remaining,progress).joinToString(","){csvCell(it.toString())}
  }
- val csv=(listOf("Caller Name,Login ID,Account Status,Assigned Leads,Connected,Interested,Converted,Callbacks,Connect Rate %,Conversion Rate %")+rows).joinToString("\n")
+ val csv=(listOf("Caller Name,Login ID,Account Status,Assigned Leads,Connected,Interested,Converted,Callbacks,Connect Rate %,Conversion Rate %,This Month Converted,Monthly Target,Target Remaining,Target Achievement %")+rows).joinToString("\n")
  val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Caller Performance");putExtra(Intent.EXTRA_TEXT,csv)}
  c.startActivity(Intent.createChooser(send,"Share caller performance CSV"))
  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Caller Performance CSV")}}
