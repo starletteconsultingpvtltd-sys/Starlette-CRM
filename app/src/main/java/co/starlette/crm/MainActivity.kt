@@ -173,6 +173,39 @@ private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     }
     return out.toString()
 }
+private fun buildTeamDirectoryCsv(users:List<User>,projects:List<Project>,assignments:List<Assignment>):String {
+    val out=StringBuilder("Name,Login ID,Role,Account Status,Monthly Target,Assigned Projects,Team Lead,Permissions\n")
+    users.sortedWith(compareBy<User>{it.role}.thenBy{it.name}).forEach { user ->
+        val userAssignments=assignments.filter{it.userId==user.id}
+        val assignedProjects=when(user.role) {
+            "Team Lead" -> projects.filter{it.leadId==user.id}.joinToString("; "){it.name}
+            "Caller" -> userAssignments.joinToString("; "){it.projectName}
+            else -> ""
+        }
+        val leadNames=userAssignments.mapNotNull{a->users.firstOrNull{it.id==a.leadId}?.name}.distinct().joinToString("; ")
+        val values=listOf(user.name,user.id,user.role,if(user.active)"Active" else "Inactive",if(user.target>0)user.target.toString() else "",assignedProjects,leadNames,user.permissions.sorted().joinToString("; "))
+        out.append(values.joinToString(","){csvCell(it)}).append("\n")
+    }
+    return out.toString()
+}
+private fun buildProjectPerformanceCsv(projects:List<Project>,leads:List<CrmLead>,users:List<User>):String {
+    val out=StringBuilder("Project,Client,Status,Team Lead,Total Leads,Assigned Leads,Unassigned Leads,Converted Leads,Conversion Rate\n")
+    projects.forEach { project ->
+        val rows=leads.filter{it.projectName==project.name}
+        val assigned=rows.count{it.assignedTo.isNotBlank()}
+        val converted=rows.count{it.status=="Converted"}
+        val rate=if(rows.isEmpty())0 else converted*100/rows.size
+        val leadName=users.firstOrNull{it.id==project.leadId}?.name?:if(project.leadId.isBlank())"Unassigned" else project.leadId
+        val values=listOf(project.name,project.client,project.status,leadName,rows.size.toString(),assigned.toString(),(rows.size-assigned).toString(),converted.toString(),"$rate%")
+        out.append(values.joinToString(","){csvCell(it)}).append("\n")
+    }
+    return out.toString()
+}
+private fun buildActivityCsv(entries:List<AuditEntry>):String {
+    val out=StringBuilder("Date,Activity\n")
+    entries.forEach{entry->out.append(listOf(entry.createdAt,entry.action).joinToString(","){csvCell(it)}).append("\n")}
+    return out.toString()
+}
 private fun buildCallbackScheduleCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder("Lead Name,Phone,Project,Assigned Caller,Callback Date,Callback Time,Timing\n")
     leads.sortedBy{it.callbackAt}.forEach { lead ->
@@ -1047,6 +1080,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{OutlinedTextField(value=teamSearch,onValueChange={teamSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(14.dp),label={Text("Search team members")},placeholder={Text("Name, login ID or role")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(teamSearch.isNotBlank())IconButton(onClick={teamSearch=""}){Icon(Icons.Default.Close,"Clear search")}else null})}
  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){OutlinedButton(onClick={teamRoleExpanded=true},modifier=Modifier.fillMaxWidth()){Text(teamRoleFilter,fontSize=11.sp);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=teamRoleExpanded,onDismissRequest={teamRoleExpanded=false}){listOf("All roles","Admin","Team Lead","Caller").forEach{v->DropdownMenuItem(text={Text(v)},onClick={teamRoleFilter=v;teamRoleExpanded=false})}}};Box(Modifier.weight(1f)){OutlinedButton(onClick={teamStatusExpanded=true},modifier=Modifier.fillMaxWidth()){Text(teamStatusFilter,fontSize=11.sp);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=teamStatusExpanded,onDismissRequest={teamStatusExpanded=false}){listOf("All accounts","Active","Inactive").forEach{v->DropdownMenuItem(text={Text(v)},onClick={teamStatusFilter=v;teamStatusExpanded=false})}}}}}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredTeamUsers.size} of ${users.size} accounts",fontSize=12.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={teamSearch="";teamRoleFilter="All roles";teamStatusFilter="All accounts"}){Text("Clear filters")}}}
+ item{OutlinedButton(onClick={val csv=buildTeamDirectoryCsv(users,projects,assignments);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Team Directory");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Export team directory CSV"))},modifier=Modifier.fillMaxWidth(),enabled=filteredTeamUsers.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Team Directory CSV")}}
  items(filteredTeamUsers){u->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(u.name,fontWeight=FontWeight.SemiBold,color=ink);Text(u.role+" • ID: "+u.id,fontSize=11.sp,color=muted);if(u.role=="Team Lead"){val names=projects.filter{it.leadId==u.id}.joinToString{it.name};Text(if(names.isBlank())"No projects assigned" else "Projects: "+names,fontSize=10.sp,color=violet)}else if(u.role=="Caller"){val a=assignments.firstOrNull{it.userId==u.id};Text(if(a==null)"Not assigned" else "Team Lead: "+(users.firstOrNull{it.id==a.leadId}?.name?:a.leadId)+" • "+a.projectName,fontSize=10.sp,color=violet)}};Switch(checked=u.active,onCheckedChange={v->change(users.map{if(it.id==u.id)it.copy(active=v)else it});record("${if(v)"Activated" else "Deactivated"} account: ${u.name} (${u.id})")})}
  Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){if(u.role=="Caller")TextButton(onClick={callerTarget=u}){Text("Assign")};TextButton(onClick={targetEdit=u}){Text("Target")};TextButton(onClick={resetTarget=u}){Text("Reset password")};if(u.role=="Team Lead")TextButton(onClick={selected=u}){Text("Permissions")};if(u.role!="Admin"&&u.id!=me.id)TextButton(onClick={removeTarget=u}){Text("Remove",color=Color(0xFFD45B68))}}
  }}}
@@ -1057,6 +1091,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{OutlinedTextField(value=projectSearch,onValueChange={projectSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search project, client or Team Lead")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(projectSearch.isNotBlank())IconButton(onClick={projectSearch=""}){Icon(Icons.Default.Close,"Clear search")}else null})}
  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.weight(1f)){OutlinedButton(onClick={projectStatusExpanded=true},modifier=Modifier.fillMaxWidth()){Text(projectStatusFilter);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=projectStatusExpanded,onDismissRequest={projectStatusExpanded=false}){listOf("All projects","Active","Paused").forEach{v->DropdownMenuItem(text={Text(v)},onClick={projectStatusFilter=v;projectStatusExpanded=false})}}};Text("${filteredProjects.size} of ${projects.size} projects",fontSize=11.sp,color=muted)}}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredProjects.size} projects",fontSize=11.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={projectSearch="";projectStatusFilter="All projects"}){Text("Clear filters")}}}
+ item{OutlinedButton(onClick={val csv=buildProjectPerformanceCsv(filteredProjects,leads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Project Performance");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Export project performance CSV"))},modifier=Modifier.fillMaxWidth(),enabled=filteredProjects.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Project Performance CSV")}}
  if(projects.isEmpty())item{Text("No projects yet. Create your first client campaign.",color=muted)}
  items(filteredProjects){p->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(p.name,fontWeight=FontWeight.SemiBold,color=ink);Text(p.client+" • "+p.status,fontSize=12.sp,color=muted);val leadName=users.firstOrNull{it.id==p.leadId}?.name;Text(if(leadName==null)"No Team Lead assigned" else "Team Lead: "+leadName,fontSize=11.sp,color=violet);val projectLeads=leads.filter{it.projectName==p.name};val projectConverted=projectLeads.count{it.status=="Converted"};val projectAssigned=projectLeads.count{it.assignedTo.isNotBlank()};Text("${projectLeads.size} leads  •  ${projectAssigned} assigned  •  ${projectConverted} converted",fontSize=10.sp,color=muted)};Switch(checked=p.status=="Active",onCheckedChange={active->projects=projects.map{if(it.name==p.name)it.copy(status=if(active)"Active" else "Paused")else it};saveProjects(c,projects);record("${if(active)"Activated" else "Paused"} project: ${p.name}")});TextButton(onClick={editProjectTarget=p}){Text("Edit")};TextButton(onClick={projectTarget=p}){Text("Assign lead")};TextButton(onClick={projects=projects.filterNot{it.name==p.name};saveProjects(c,projects);assignments=assignments.filterNot{it.projectName==p.name};saveAssignments(c,assignments);record("Removed project: ${p.name}")}){Text("Remove",color=Color(0xFFD45B68))}}}}
  }
@@ -1098,6 +1133,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{OutlinedTextField(value=auditSearch,onValueChange={auditSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search action or date")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(auditSearch.isNotBlank())IconButton(onClick={auditSearch=""}){Icon(Icons.Default.Close,"Clear search")}else null})}
  item{Box{OutlinedButton(onClick={auditCategoryExpanded=true},modifier=Modifier.fillMaxWidth()){Text("Category: "+auditCategory);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=auditCategoryExpanded,onDismissRequest={auditCategoryExpanded=false}){activityCategories.forEach{option->DropdownMenuItem(text={Text(option)},onClick={auditCategory=option;auditCategoryExpanded=false})}}}}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredAudit.size} of ${audit.size} activities",fontSize=11.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={auditSearch="";auditCategory="All activity"}){Text("Clear filters")}}}
+ item{OutlinedButton(onClick={val csv=buildActivityCsv(filteredAudit);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Activity Log");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Export activity log CSV"))},modifier=Modifier.fillMaxWidth(),enabled=filteredAudit.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Filtered Activity Log CSV")}}
  if(filteredAudit.isEmpty())item{Text(if(audit.isEmpty())"No activity recorded yet." else "No activity matches your search or category.",color=muted)}
  items(filteredAudit){entry->Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(entry.action,fontSize=13.sp,fontWeight=FontWeight.Medium,color=ink);Text(entry.createdAt,fontSize=10.sp,color=violet)}}}
  }
