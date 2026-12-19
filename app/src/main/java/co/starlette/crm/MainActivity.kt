@@ -330,6 +330,10 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val notices=remember(refresh){loadNotices(c).asReversed()}
     val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
+    val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
+    val overdueCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()<todayCallbackDate}
+    val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate}
+    val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
     val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedCallbackCaller}}
     val searchedCallbacks=callerFilteredCallbacks.filter{lead->lead.name.contains(callbackSearch.trim(),true)||lead.phone.contains(callbackSearch.trim(),true)||lead.projectName.contains(callbackSearch.trim(),true)}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -437,6 +441,11 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 }
             }
             Text("Showing "+searchedCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Stat("Overdue",overdueCallbacks.toString(),Modifier.weight(1f))
+                Stat("Today",todayCallbacks.toString(),Modifier.weight(1f))
+                Stat("Upcoming",upcomingCallbacks.toString(),Modifier.weight(1f))
+            }
         }
         if(searchedCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No team callbacks scheduled." else "No callbacks match your search or caller filter.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
         items(searchedCallbacks,key={it.id}){callback->
