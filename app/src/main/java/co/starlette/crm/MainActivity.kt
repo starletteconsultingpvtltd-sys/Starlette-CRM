@@ -657,7 +657,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             }
         }
         if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
-        items(orderedVisibleLeads.take(100)){lead->
+        items(orderedVisibleLeads){lead->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
