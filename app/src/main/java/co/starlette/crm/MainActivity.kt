@@ -762,6 +762,41 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team members",users.size.toString(),Modifier.weight(1f));Stat("Active accounts",users.count{it.active}.toString(),Modifier.weight(1f))}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team Leads",users.count{it.role=="Team Lead"}.toString(),Modifier.weight(1f));Stat("Active Projects",projects.count{it.status=="Active"}.toString(),Modifier.weight(1f))}}
  item{
+ val convertedCount=leads.count{it.status=="Converted"}
+ val conversionRate=if(leads.isEmpty()) 0 else (convertedCount*100/leads.size)
+ val activeCallers=users.count{it.role=="Caller" && it.active}
+ val activeLeads=leads.count{it.status=="New" || it.status=="Attempted" || it.status=="Connected" || it.status=="Follow-up" || it.status=="Schedule Call Back"}
+ val interestedLeads=leads.count{it.status=="Interested"}
+ Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+ Text("Lead Pipeline & Conversion",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Total Leads",leads.size.toString(),Modifier.weight(1f));Stat("Converted",convertedCount.toString(),Modifier.weight(1f));Stat("Conversion", "$conversionRate%",Modifier.weight(1f))}
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("In Progress",activeLeads.toString(),Modifier.weight(1f));Stat("Interested",interestedLeads.toString(),Modifier.weight(1f));Stat("Active Callers",activeCallers.toString(),Modifier.weight(1f))}
+ Text("Pipeline by status",fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=ink)
+ listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid").forEach{status->
+ val count=leads.count{it.status==status}
+ if(count>0) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(status,color=muted,fontSize=12.sp);Text(count.toString(),color=ink,fontWeight=FontWeight.SemiBold,fontSize=12.sp)}
+ }
+ }
+ }
+ item{
+ Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+ Text("Project Performance",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)
+ if(projects.isEmpty()) Text("No projects added yet.",color=muted,fontSize=12.sp)
+ projects.forEach{project->
+ val projectLeads=leads.filter{it.projectName==project.name}
+ val projectConverted=projectLeads.count{it.status=="Converted"}
+ val projectRate=if(projectLeads.isEmpty()) 0 else projectConverted*100/projectLeads.size
+ Surface(color=Color(0xFFF7F4FF),shape=RoundedCornerShape(14.dp)){
+ Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){Text(project.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=ink,fontSize=13.sp);Text(project.status,color=violet,fontSize=11.sp)}
+ Text("${projectLeads.size} leads  •  ${projectConverted} converted  •  ${projectRate}% conversion",color=muted,fontSize=11.sp)
+ }
+ }
+ }
+ }
+ }
+ }
+ item{
  val adminCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
  val adminToday=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
  val adminOverdue=adminCallbacks.count{isCallbackOverdue(it.callbackAt)}
