@@ -64,7 +64,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  var all by remember{mutableStateOf(load(c))};var logged by remember{mutableStateOf<User?>(null)};var err by remember{mutableStateOf("")}
  if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);logged=u;err=""}}
  else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active};if(u==null)err="Invalid ID/password or inactive account." else{logged=u;err=""}}
- else if(logged!!.role=="Admin") Admin(c,logged!!,all,{all=it;save(c,it)},{logged=null})
+ else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
  else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Text("This panel will be developed after Admin Panel.",color=muted);Button(onClick={logged=null}){Text("Logout")}}
 }
 @Composable private fun Auth(title:String,sub:String,button:String,setup:Boolean,error:String,submit:(String,String,String)->Unit){
@@ -79,12 +79,12 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  }
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
- var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)}
+ var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)};var showSecurity by remember{mutableStateOf(false)}
  var audit by remember{mutableStateOf(loadAudit(c))};fun record(action:String){val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());audit=listOf(AuditEntry(System.currentTimeMillis().toString(),action,stamp))+audit;audit=audit.take(200);saveAudit(c,audit)}
  var projects by remember{mutableStateOf(loadProjects(c))};var notices by remember{mutableStateOf(loadNotices(c))};var showNotice by remember{mutableStateOf(false)};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var leadSearch by remember{mutableStateOf("")};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)}
  Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports","Updates","Activity").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;"Updates"->Icons.Default.Campaign;"Activity"->Icons.Default.History;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick=logout){Text("Logout")}}}
+ item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick={showSecurity=true}){Text("Security")};TextButton(onClick=logout){Text("Logout")}}}
  item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
  when(tab){
  "Dashboard"->{
@@ -158,8 +158,42 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status->leads=leads.map{if(it.id==leadStatusTarget!!.id)it.copy(status=status)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
  if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This will permanently remove "+deleteLeadTarget!!.name+" from this device.")},confirmButton={TextButton(onClick={leads=leads.filterNot{it.id==deleteLeadTarget!!.id};saveLeads(c,leads);record("Deleted lead: ${deleteLeadTarget!!.name}");deleteLeadTarget=null;notice="Lead deleted."}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
 
- if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
+ if(showSecurity)AdminPasswordDialog(me,{showSecurity=false}){newPassword->change(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it});record("Admin changed own password");showSecurity=false;notice="Admin password updated successfully."}
+  if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
 }
+
+@Composable
+private fun AdminPasswordDialog(user:User,close:()->Unit,save:(String)->Unit){
+    var current by remember{mutableStateOf("")}
+    var next by remember{mutableStateOf("")}
+    var confirm by remember{mutableStateOf("")}
+    var error by remember{mutableStateOf("")}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("Admin security")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Verify your current password before setting a new one.",fontSize=12.sp,color=muted)
+                OutlinedTextField(current,{current=it;error=""},label={Text("Current password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                OutlinedTextField(next,{next=it;error=""},label={Text("New password (8+ characters)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                OutlinedTextField(confirm,{confirm=it;error=""},label={Text("Confirm new password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                if(error.isNotBlank())Text(error,color=Color(0xFFD45B68),fontSize=12.sp)
+            }
+        },
+        confirmButton={
+            Button(enabled=current.isNotBlank()&&next.length>=8&&confirm.isNotBlank(),onClick={
+                when{
+                    hash(current)!=user.pass->error="Current password is incorrect."
+                    next!=confirm->error="New passwords do not match."
+                    current==next->error="Choose a password different from the current one."
+                    else->save(next)
+                }
+            }){Text("Update password")}
+        },
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
+}
+
 @Composable
 private fun NoticeDialog(close:()->Unit,publish:(String,String)->Unit){
     var title by remember{mutableStateOf("")}
