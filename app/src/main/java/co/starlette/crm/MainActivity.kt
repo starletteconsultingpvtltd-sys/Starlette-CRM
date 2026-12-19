@@ -1405,7 +1405,8 @@ private fun parseLeadImportRows(raw:String,project:String):Pair<List<CrmLead>,In
         if(parts.size>=2 && parts[0].equals("name",true) && parts[1].equals("phone",true)) {
             return@forEach
         }
-        if(parts.size>=2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+        val phoneDigits=parts.getOrElse(1){""}.filter { it.isDigit() }
+        if(parts.size>=2 && parts[0].isNotBlank() && phoneDigits.length in 7..15 && project.isNotBlank()) {
             imported.add(CrmLead(
                 java.util.UUID.randomUUID().toString(),
                 parts[0],
@@ -1441,7 +1442,7 @@ private fun ImportLeadsDialog(
         title={Text("Import leads from CSV")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Paste CSV rows as Name,Phone,Notes. Quoted fields can contain commas; doubled quotes are supported. Header row is optional.",fontSize=12.sp,color=muted)
+                Text("Paste CSV rows as Name,Phone,Notes. Phone must contain 7–15 digits. Quoted fields can contain commas; doubled quotes are supported. Header row is optional.",fontSize=12.sp,color=muted)
                 Box {
                     OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()) {
                         Text(project.ifBlank{"Select project"})
