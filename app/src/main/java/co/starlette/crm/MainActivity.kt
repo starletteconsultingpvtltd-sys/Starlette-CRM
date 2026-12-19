@@ -98,6 +98,9 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var leadFilterExpanded by remember{mutableStateOf(false)}
     var selectedProjectFilter by remember{mutableStateOf("All projects")}
     var projectFilterExpanded by remember{mutableStateOf(false)}
+    var callbackSearch by remember{mutableStateOf("")}
+    var selectedCallbackTiming by remember{mutableStateOf("All dates")}
+    var callbackTimingExpanded by remember{mutableStateOf(false)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
@@ -120,6 +123,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val overdueCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()<todayCallbackDate}
     val todayCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()==todayCallbackDate}
     val upcomingCallbacks=scheduledCallbacks.count{it.callbackAt.substringBefore(" ").trim()>todayCallbackDate}
+    val searchedCallbacks=scheduledCallbacks.filter{it.name.contains(callbackSearch.trim(),true)||it.phone.contains(callbackSearch.trim(),true)||it.projectName.contains(callbackSearch.trim(),true)}
+    val visibleCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->lead.callbackAt.substringBefore(" ").trim()<todayCallbackDate;"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate;"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -178,8 +183,21 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 Stat("Upcoming",upcomingCallbacks.toString(),Modifier.weight(1f))
             }
         }
-        if(scheduledCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No callbacks scheduled. Schedule a callback from any lead's status.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
-        items(scheduledCallbacks,key={it.id}){callback->
+        item{
+            OutlinedTextField(value=callbackSearch,onValueChange={callbackSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search callback name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
+            Box{
+                OutlinedButton(onClick={callbackTimingExpanded=true},modifier=Modifier.fillMaxWidth()){
+                    Text("Date: "+selectedCallbackTiming)
+                    Icon(Icons.Default.ArrowDropDown,null)
+                }
+                DropdownMenu(expanded=callbackTimingExpanded,onDismissRequest={callbackTimingExpanded=false}){
+                    listOf("All dates","Overdue","Today","Upcoming").forEach{option->DropdownMenuItem(text={Text(option)},onClick={selectedCallbackTiming=option;callbackTimingExpanded=false})}
+                }
+            }
+            Text("Showing "+visibleCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+        }
+        if(visibleCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No callbacks scheduled. Schedule a callback from any lead's status." else "No callbacks match your search or date filter.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+        items(visibleCallbacks,key={it.id}){callback->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
                 Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
