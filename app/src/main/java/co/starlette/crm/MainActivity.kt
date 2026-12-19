@@ -1285,6 +1285,49 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team members",users.size.toString(),Modifier.weight(1f));Stat("Active accounts",users.count{it.active}.toString(),Modifier.weight(1f))}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team Leads",users.count{it.role=="Team Lead"}.toString(),Modifier.weight(1f));Stat("Active Projects",projects.count{it.status=="Active"}.toString(),Modifier.weight(1f))}}
  item{
+ val teamRows=teams.map{team->
+  val memberIds=assignments.filter{it.teamId==team.id}.map{it.userId}.toSet()
+  val members=users.filter{it.id in memberIds && it.role=="Caller" && it.active}
+  val teamLeads=leads.filter{it.projectName==team.projectName && it.assignedTo in memberIds}
+  val converted=teamLeads.count{it.status=="Converted"}
+  val connected=teamLeads.count{it.status in listOf("Connected","Interested","Converted")}
+  listOf(team,members.size,teamLeads.size,connected,converted,if(teamLeads.isEmpty())0 else converted*100/teamLeads.size)
+ }
+ Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Column(Modifier.weight(1f)){Text("Team Performance Overview",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink);Text("Team-wise workload and conversion comparison",fontSize=11.sp,color=muted)}
+   TextButton(onClick={
+    val csv=buildString{
+     append("Team,Team Lead,Project,Active Callers,Assigned Leads,Connected or Interested,Converted,Conversion Rate\\n")
+     teamRows.forEach{row->
+      val team=row[0] as Team
+      val leader=users.firstOrNull{it.id==team.leadId}?.name?:team.leadId
+      append(listOf(team.name,leader,team.projectName,row[1].toString(),row[2].toString(),row[3].toString(),row[4].toString(),row[5].toString()+"%").joinToString(","){csvCell(it)}).append("\\n")
+     }
+    }
+    val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Team Performance");putExtra(Intent.EXTRA_TEXT,csv)}
+    c.startActivity(Intent.createChooser(send,"Share team performance CSV"))
+   },enabled=teamRows.isNotEmpty()){Icon(Icons.Default.FileDownload,null);Text("CSV")}
+  }
+  if(teamRows.isEmpty()) Text("Create teams to see team-wise performance.",fontSize=12.sp,color=muted)
+  teamRows.forEach{row->
+   val team=row[0] as Team
+   Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+    Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically){Text(team.name,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f));Text("${row[5]}% conversion",fontSize=11.sp,fontWeight=FontWeight.Bold,color=violet)}
+     Text((users.firstOrNull{it.id==team.leadId}?.name?: "Team Lead")+"• "+team.projectName,fontSize=11.sp,color=muted)
+     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+      Stat("Callers",row[1].toString(),Modifier.weight(1f))
+      Stat("Leads",row[2].toString(),Modifier.weight(1f))
+      Stat("Connected",row[3].toString(),Modifier.weight(1f))
+      Stat("Converted",row[4].toString(),Modifier.weight(1f))
+     }
+    }
+   }
+  }
+ }
+ }
+ item{
  val convertedCount=leads.count{it.status=="Converted"}
  val conversionRate=if(leads.isEmpty()) 0 else (convertedCount*100/leads.size)
  val activeCallers=users.count{it.role=="Caller" && it.active}
