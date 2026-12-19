@@ -99,6 +99,29 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
             val item=assignments.getJSONObject(index)
             item.optString("userId").isBlank() || item.optString("leadId").isBlank() || item.optString("projectName").isBlank()
         }) return false
+        val usersById=(0 until users.length()).associateBy { users.getJSONObject(it).getString("id") }
+        val projectsByName=(0 until projects.length()).associateBy { projects.getJSONObject(it).getString("name").trim().lowercase() }
+        val leadsById=(0 until leads.length()).associateBy { leads.getJSONObject(it).getString("id") }
+        if((0 until projects.length()).any { index ->
+            val project=projects.getJSONObject(index)
+            val owner=project.optString("leadId")
+            owner.isNotBlank() && usersById[owner]?.optString("role")!="Team Lead"
+        }) return false
+        if((0 until leads.length()).any { index ->
+            val lead=leads.getJSONObject(index)
+            val projectName=lead.optString("projectName").trim().lowercase()
+            val callerId=lead.optString("assignedTo")
+            !projectsByName.containsKey(projectName) ||
+            (callerId.isNotBlank() && usersById[callerId]?.optString("role")!="Caller")
+        }) return false
+        if((0 until assignments.length()).any { index ->
+            val assignment=assignments.getJSONObject(index)
+            val caller=usersById[assignment.optString("userId")]
+            val teamLead=usersById[assignment.optString("leadId")]
+            val project=projectsByName[assignment.optString("projectName").trim().lowercase()]
+            caller?.optString("role")!="Caller" || teamLead?.optString("role")!="Team Lead" ||
+            project==null || project.optString("leadId")!=assignment.optString("leadId")
+        }) return false
         val editor=c.getSharedPreferences("crm",0).edit()
         keys.forEach { editor.putString(it,backup.getJSONArray(it).toString()) }
         editor.commit()
