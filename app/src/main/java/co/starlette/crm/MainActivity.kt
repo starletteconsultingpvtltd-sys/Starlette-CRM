@@ -459,7 +459,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     val searchedCallbacks=scheduledCallbacks.filter{it.name.contains(callbackSearch.trim(),true)||it.phone.contains(callbackSearch.trim(),true)||it.projectName.contains(callbackSearch.trim(),true)}
     val visibleCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->isCallbackOverdue(lead.callbackAt);"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(lead.callbackAt);"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
     val notices=remember(refresh){loadNotices(c).filter{it.audience=="All"||it.audience=="Callers"}.asReversed()}
-    LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Overview","Callbacks","Projects","My Leads","Updates").forEach{section->NavigationBarItem(selected=callerSection==section,onClick={callerSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Callbacks"->Icons.Default.Schedule;"Projects"->Icons.Default.FolderOpen;"My Leads"->Icons.Default.ContactPhone;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
+    LazyColumn(Modifier.fillMaxSize().background(canvas).padding(innerPadding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
@@ -474,13 +475,6 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Text("Hello, "+me.name+" 👋",fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                listOf("Overview","Callbacks","Projects","My Leads","Updates").forEach{section->
-                    TextButton(onClick={callerSection=section},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=1.dp,vertical=4.dp)){
-                        Text(section,fontSize=9.sp,fontWeight=if(callerSection==section)FontWeight.Bold else FontWeight.Normal,color=if(callerSection==section)violet else muted,maxLines=1)
-                    }
-                }
-            }
         }
         if(callerSection=="Overview"){
         item{AttendanceCard(c,me)}
@@ -733,6 +727,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         item{Text("Note: Changes are saved to this device's local CRM data. Refresh to reload updated assignments.",fontSize=10.sp,color=muted)}
         }
     }
+    }
     if(showCallerBulkStatus)CallerBulkStatusDialog(
         count=selectedVisibleCallerLeads.size,
         close={showCallerBulkStatus=false},
@@ -843,7 +838,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
     val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
     val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
-    LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->NavigationBarItem(selected=teamLeadSection==section,onClick={teamLeadSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Teams"->Icons.Default.Groups;"Callbacks"->Icons.Default.Schedule;"Follow-ups"->Icons.Default.EventNote;"Reports"->Icons.Default.Assessment;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
+    LazyColumn(Modifier.fillMaxSize().background(canvas).padding(innerPadding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
@@ -857,13 +853,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             Text("Hello, "+me.name+" 👋",fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your projects, teams and caller performance",fontSize=12.sp,color=muted)
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(1.dp)){
-                listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->
-                    TextButton(onClick={teamLeadSection=section},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=0.dp,vertical=4.dp)){
-                        Text(section,fontSize=9.sp,fontWeight=if(teamLeadSection==section)FontWeight.Bold else FontWeight.Normal,color=if(teamLeadSection==section)violet else muted,maxLines=1)
-                    }
-                }
-            }
         }
         if(teamLeadSection=="Overview"){
         item{AttendanceCard(c,me)}
@@ -1243,6 +1232,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
+    }
     }
     if(showBulkFollowUpActions)BulkLeadActionsDialog(
         count=selectedVisibleFollowUps.size,
