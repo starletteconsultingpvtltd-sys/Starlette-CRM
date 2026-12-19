@@ -220,6 +220,20 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Spacer(Modifier.width(6.dp))
                         Text("Call lead")
                     }
+                    OutlinedButton(
+                        onClick={
+                            val clipboard=c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lead phone",lead.phone))
+                            android.widget.Toast.makeText(c,"Phone number copied",android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                        enabled=lead.phone.isNotBlank(),
+                        modifier=Modifier.fillMaxWidth(),
+                        contentPadding=PaddingValues(vertical=6.dp)
+                    ){
+                        Icon(Icons.Default.ContentCopy,null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copy phone number")
+                    }
                     Text(lead.projectName,fontSize=11.sp,color=muted)
                     if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
