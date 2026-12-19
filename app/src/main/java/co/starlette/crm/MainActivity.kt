@@ -1094,6 +1094,32 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Caller Performance");putExtra(Intent.EXTRA_TEXT,csv)}
  c.startActivity(Intent.createChooser(send,"Share caller performance CSV"))
  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Caller Performance CSV")}}
+ item{Button(onClick={
+ val rows=projects.map{project->
+  val projectLeads=leads.filter{it.projectName==project.name}
+  val callerIds=assignments.filter{it.projectName==project.name}.map{it.userId}.distinct()
+  val converted=projectLeads.count{it.status=="Converted"}
+  val leadName=users.firstOrNull{it.id==project.leadId}?.name?: "Unassigned"
+  listOf(project.name,project.client,project.status,leadName,projectLeads.size,projectLeads.count{it.assignedTo.isNotBlank()},projectLeads.count{it.assignedTo.isBlank()},projectLeads.count{it.status=="Connected"},projectLeads.count{it.status=="Interested"},projectLeads.count{it.status=="Follow-up"},projectLeads.count{it.status=="Schedule Call Back"},converted,if(projectLeads.isEmpty())0 else converted*100/projectLeads.size,callerIds.size,callerIds.count{id->users.any{it.id==id&&it.active}}).joinToString(","){csvCell(it.toString())}
+ }
+ val header="Project,Client,Status,Team Lead,Total Leads,Assigned Leads,Unassigned Leads,Connected,Interested,Follow-ups,Callbacks,Converted,Conversion Rate %,Assigned Callers,Active Callers"
+ val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Project Performance");putExtra(Intent.EXTRA_TEXT,(listOf(header)+rows).joinToString("\n"))}
+ c.startActivity(Intent.createChooser(send,"Share project performance CSV"))
+ },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Project Performance CSV")}}
+ item{Button(onClick={
+ val rows=users.filter{it.role=="Team Lead"}.map{lead->
+  val ownedProjects=projects.filter{it.leadId==lead.id}
+  val projectNames=ownedProjects.map{it.name}.toSet()
+  val teamAssignments=assignments.filter{it.leadId==lead.id}
+  val callerIds=teamAssignments.map{it.userId}.distinct()
+  val teamLeads=leads.filter{it.projectName in projectNames}
+  val converted=teamLeads.count{it.status=="Converted"}
+  listOf(lead.name,lead.id,if(lead.active)"Active" else "Inactive",ownedProjects.size,callerIds.size,callerIds.count{id->users.any{it.id==id&&it.active}},teamLeads.size,teamLeads.count{it.assignedTo.isNotBlank()},teamLeads.count{it.assignedTo.isBlank()},teamLeads.count{it.status=="Follow-up"},teamLeads.count{it.status=="Schedule Call Back"},converted,if(teamLeads.isEmpty())0 else converted*100/teamLeads.size).joinToString(","){csvCell(it.toString())}
+ }
+ val header="Team Lead,Login ID,Account Status,Projects,Assigned Callers,Active Callers,Total Leads,Assigned Leads,Unassigned Leads,Follow-ups,Callbacks,Converted,Conversion Rate %"
+ val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Team Lead Performance");putExtra(Intent.EXTRA_TEXT,(listOf(header)+rows).joinToString("\n"))}
+ c.startActivity(Intent.createChooser(send,"Share team lead performance CSV"))
+ },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Team Lead Performance CSV")}}
  item{Button(onClick={val csv=buildLeadReportCsv(reportLeads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Lead Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share lead report"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export / Share Lead CSV")}}
  item{Text("Report data is based on leads currently saved on this device. Calling time, attendance and caller productivity reports will be added with those tracking features.",fontSize=11.sp,color=muted)}
  }
