@@ -94,6 +94,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
+    var followUpSearch by remember{mutableStateOf("")}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -189,6 +190,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         val followUpLeads=leads.filter{it.status=="Follow-up"}
         val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
+        val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
         item{
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Pending follow-ups",followUpLeads.size.toString(),Modifier.weight(1f))
@@ -208,9 +210,19 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 }
             }
         }
+        item{
+            OutlinedTextField(
+                value=followUpSearch,
+                onValueChange={followUpSearch=it},
+                modifier=Modifier.fillMaxWidth(),
+                singleLine=true,
+                label={Text("Search lead name or phone")},
+                leadingIcon={Icon(Icons.Default.Search,null)}
+            )
+        }
         if(followUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No leads are currently marked for follow-up.",Modifier.padding(14.dp),color=muted)}}
-        else if(filteredFollowUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No follow-ups for "+selectedFollowUpCaller+".",Modifier.padding(14.dp),color=muted)}}
-        items(filteredFollowUpLeads.take(30)){lead->
+        else if(searchedFollowUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(followUpSearch.isBlank()) "No follow-ups for "+selectedFollowUpCaller+"." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
+        items(searchedFollowUpLeads.take(30)){lead->
             val callerName=team.firstOrNull{it.id==lead.assignedTo}?.name?: "Unassigned"
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
