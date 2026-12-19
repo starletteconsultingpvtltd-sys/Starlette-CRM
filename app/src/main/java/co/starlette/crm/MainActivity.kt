@@ -115,6 +115,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val notConnected=leads.count{it.status=="Not Connected"}
     val interested=leads.count{it.status=="Interested"}
     val notInterested=leads.count{it.status=="Not Interested"}
+    val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     val notices=remember(refresh){loadNotices(c).asReversed()}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -158,6 +159,26 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Stat("Interested",interested.toString(),Modifier.weight(1f))
                 Stat("Not Interested",notInterested.toString(),Modifier.weight(1f))
+            }
+        }
+        item{
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text("Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
+                Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(scheduledCallbacks.size.toString(),Modifier.padding(horizontal=10.dp, vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
+            }
+        }
+        if(scheduledCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No callbacks scheduled. Schedule a callback from any lead's status.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+        items(scheduledCallbacks,key={it.id}){callback->
+            Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
+                Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
+                        Text(callback.phone,fontSize=12.sp,color=muted)
+                        Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
+                        Text(callback.projectName,fontSize=10.sp,color=muted)
+                    }
+                    Icon(Icons.Default.Schedule,null,tint=violet)
+                }
             }
         }
         item{Text("My Projects",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
