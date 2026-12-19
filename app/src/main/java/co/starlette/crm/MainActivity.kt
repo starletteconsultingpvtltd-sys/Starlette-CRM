@@ -932,7 +932,6 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
         }
         }
-        }
         if(teamLeadSection=="Reports" && canViewPerformance){
             item{Text("Caller Performance",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
             if(team.isEmpty()) item{Text("Caller performance will appear when callers are assigned.",fontSize=12.sp,color=muted)}
