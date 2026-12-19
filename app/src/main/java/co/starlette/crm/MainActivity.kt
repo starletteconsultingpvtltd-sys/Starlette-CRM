@@ -319,6 +319,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
     var followUpSearch by remember{mutableStateOf("")}
+    var callbackSearch by remember{mutableStateOf("")}
+    var selectedCallbackCaller by remember{mutableStateOf("All callers")}
+    var callbackFilterExpanded by remember{mutableStateOf(false)}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
     val team=remember(refresh){users.filter{u->u.role=="Caller" && assignments.any{it.userId==u.id} && u.active}}
@@ -327,6 +330,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val notices=remember(refresh){loadNotices(c).asReversed()}
     val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
+    val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedCallbackCaller}}
+    val searchedCallbacks=callerFilteredCallbacks.filter{lead->lead.name.contains(callbackSearch.trim(),true)||lead.phone.contains(callbackSearch.trim(),true)||lead.projectName.contains(callbackSearch.trim(),true)}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -415,11 +420,26 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
-                Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(scheduledCallbacks.size.toString(),Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
+                Surface(color=lavender,shape=RoundedCornerShape(20.dp)){Text(searchedCallbacks.size.toString(),Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)}
             }
         }
-        if(scheduledCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No team callbacks scheduled.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
-        items(scheduledCallbacks,key={it.id}){callback->
+        item{
+            OutlinedTextField(value=callbackSearch,onValueChange={callbackSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search callback name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
+            Box{
+                OutlinedButton(onClick={callbackFilterExpanded=true},modifier=Modifier.fillMaxWidth()){
+                    Text("Caller: "+selectedCallbackCaller)
+                    Icon(Icons.Default.ArrowDropDown,null)
+                }
+                DropdownMenu(expanded=callbackFilterExpanded,onDismissRequest={callbackFilterExpanded=false}){
+                    (listOf("All callers")+team.map{it.name}.distinct()+listOf("Unassigned")).forEach{option->
+                        DropdownMenuItem(text={Text(option)},onClick={selectedCallbackCaller=option;callbackFilterExpanded=false})
+                    }
+                }
+            }
+            Text("Showing "+searchedCallbacks.size+" of "+scheduledCallbacks.size+" callbacks",fontSize=11.sp,color=muted)
+        }
+        if(searchedCallbacks.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(scheduledCallbacks.isEmpty()) "No team callbacks scheduled." else "No callbacks match your search or caller filter.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+        items(searchedCallbacks,key={it.id}){callback->
             Surface(color=Color.White,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{selectedStatusLead=callback}){
                 Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
