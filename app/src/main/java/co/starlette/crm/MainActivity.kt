@@ -389,6 +389,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     val canViewPerformance=me.permissions.isEmpty()||"View team performance" in me.permissions
     val canViewFollowUps=me.permissions.isEmpty()||"View follow-ups" in me.permissions
     val canReassignLeads=me.permissions.isEmpty()||"Reassign leads" in me.permissions||"Assign leads" in me.permissions
+    val canExportReports=me.permissions.isEmpty()||"Export Excel reports" in me.permissions
     val canViewProjectData=me.permissions.isEmpty()||"View project data" in me.permissions
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
@@ -552,6 +553,23 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                 }
             }
     
+        }
+        if(canExportReports){
+            item{
+                Button(onClick={
+                    val csv=buildLeadReportCsv(leads,users)
+                    val send=Intent(Intent.ACTION_SEND).apply{
+                        type="text/csv"
+                        putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Team Lead Report")
+                        putExtra(Intent.EXTRA_TEXT,csv)
+                    }
+                    c.startActivity(Intent.createChooser(send,"Share team lead report"))
+                },modifier=Modifier.fillMaxWidth()){
+                    Icon(Icons.Default.FileDownload,null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Export Team Lead CSV Report")
+                }
+            }
         }
         if(canViewFollowUps){
             item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
