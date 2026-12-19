@@ -1574,26 +1574,19 @@ private fun parseCsvRow(line:String):List<String> {
     return fields
 }
 
-private fun parseLeadImportRows(raw:String,project:String):Pair<List<CrmLead>,Int> {
+private fun parseLeadImportRows(raw:String,project:String,availableProjects:List<Project>):Pair<List<CrmLead>,Int> {
     val imported=mutableListOf<CrmLead>()
     var invalid=0
+    val projectNames=availableProjects.map{it.name}
     raw.lineSequence().filter{it.isNotBlank()}.forEach { line ->
         val parts=parseCsvRow(line)
-        if(parts.size>=2 && parts[0].equals("name",true) && parts[1].equals("phone",true)) {
-            return@forEach
-        }
+        if(parts.size>=2 && parts[0].equals("name",true) && parts[1].equals("phone",true)) return@forEach
         val phoneDigits=parts.getOrElse(1){""}.filter { it.isDigit() }
-        if(parts.size>=2 && parts[0].isNotBlank() && phoneDigits.length in 7..15 && project.isNotBlank()) {
-            imported.add(CrmLead(
-                java.util.UUID.randomUUID().toString(),
-                parts[0],
-                parts[1],
-                project,
-                parts.getOrElse(2){""}
-            ))
-        } else {
-            invalid++
-        }
+        val rowProject=parts.getOrElse(3){""}.trim().ifBlank{project}
+        val matchedProject=projectNames.firstOrNull{it.equals(rowProject,true)}
+        if(parts.size>=2 && parts[0].isNotBlank() && phoneDigits.length in 7..15 && matchedProject!=null) {
+            imported.add(CrmLead(java.util.UUID.randomUUID().toString(),parts[0].trim(),parts[1].trim(),matchedProject,parts.getOrElse(2){""}))
+        } else invalid++
     }
     return imported to invalid
 }
@@ -1608,7 +1601,7 @@ private fun ImportLeadsDialog(
     var project by remember{mutableStateOf(projects.firstOrNull()?.name?:"")}
     var raw by remember{mutableStateOf("")}
     var expanded by remember{mutableStateOf(false)}
-    val parsed=remember(raw,project){parseLeadImportRows(raw,project)}
+    val parsed=remember(raw,project,projects){parseLeadImportRows(raw,project,projects)}
     val duplicateCount=remember(parsed,existingLeads){
         val seen=existingLeads.map{leadDuplicateKey(it)}.toMutableSet()
         parsed.first.count{!seen.add(leadDuplicateKey(it))}
@@ -1619,7 +1612,7 @@ private fun ImportLeadsDialog(
         title={Text("Import leads from CSV")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Paste CSV rows as Name,Phone,Notes. Phone must contain 7–15 digits. Quoted fields can contain commas; doubled quotes are supported. Header row is optional.",fontSize=12.sp,color=muted)
+                Text("Paste CSV rows as Name,Phone,Notes,Project. Project column is optional: omit it to use the selected default project. Phone must contain 7–15 digits. Quoted fields can contain commas; doubled quotes are supported. Header row is optional.",fontSize=12.sp,color=muted)
                 Box {
                     OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=projects.isNotEmpty()) {
                         Text(project.ifBlank{"Select project"})
@@ -1644,7 +1637,7 @@ private fun ImportLeadsDialog(
             }
         },
         confirmButton={
-            Button(enabled=readyCount>0&&project.isNotBlank(),onClick={import(parsed.first)}) {
+            Button(enabled=readyCount>0&&projects.isNotEmpty(),onClick={import(parsed.first)}) {
                 Text("Import ${readyCount} new leads")
             }
         },
