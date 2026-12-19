@@ -236,6 +236,21 @@ private fun buildSystemHealthCsv(issues:List<String>):String {
     issues.forEach{out.append(csvCell(it)).append("\n")}
     return out.toString()
 }
+private fun buildAccessReviewCsv(users:List<User>,projects:List<Project>,assignments:List<Assignment>):String {
+    val out=StringBuilder("Name,Login ID,Role,Account Status,Monthly Target,Assigned Projects,Team Leads,Permissions\n")
+    users.sortedWith(compareBy<User>{it.role}.thenBy{it.name}).forEach { user ->
+        val userAssignments=assignments.filter{it.userId==user.id}
+        val assignedProjects=when(user.role) {
+            "Team Lead" -> projects.filter{it.leadId==user.id}.joinToString("; "){it.name}
+            "Caller" -> userAssignments.map{it.projectName}.distinct().joinToString("; ")
+            else -> ""
+        }
+        val teamLeads=userAssignments.mapNotNull{a->users.firstOrNull{it.id==a.leadId}?.name}.distinct().joinToString("; ")
+        val values=listOf(user.name,user.id,user.role,if(user.active)"Active" else "Inactive",if(user.target>0)user.target.toString() else "",assignedProjects,teamLeads,user.permissions.sorted().joinToString("; "))
+        out.append(values.joinToString(","){csvCell(it)}).append("\n")
+    }
+    return out.toString()
+}
 private fun buildActivityCsv(entries:List<AuditEntry>):String {
     val out=StringBuilder("Date,Activity\n")
     entries.forEach{entry->out.append(listOf(entry.createdAt,entry.action).joinToString(","){csvCell(it)}).append("\n")}
@@ -1288,6 +1303,27 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
  item{Tile("Team Announcements","Publish important updates for your team",Icons.Default.Campaign){tab="Updates"}}
  item{Tile("Admin Activity Log","Review important changes made in this workspace",Icons.Default.History){tab="Activity"}}
+ item{
+  val inactiveAccounts=users.count{!it.active}
+  val adminAccounts=users.count{it.role=="Admin"&&it.active}
+  val teamLeadsWithoutPermissions=users.count{it.role=="Team Lead"&&it.active&&it.permissions.isEmpty()}
+  val callersWithoutAssignment=users.count{caller->caller.role=="Caller"&&caller.active&&assignments.none{it.userId==caller.id}}
+  val accessFindings=inactiveAccounts+teamLeadsWithoutPermissions+callersWithoutAssignment
+  Surface(color=Color.White,shape=RoundedCornerShape(18.dp)){
+   Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Security,null,tint=violet);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text("Access & Account Review",fontWeight=FontWeight.Bold,color=ink);Text("Review account status, role access and assignments",fontSize=10.sp,color=muted)};Text(if(accessFindings==0)"Clear" else "Review",fontSize=11.sp,fontWeight=FontWeight.Bold,color=if(accessFindings==0)Color(0xFF16865B) else Color(0xFFD08A35))}
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Active Admins",adminAccounts.toString(),Modifier.weight(1f));Stat("Inactive",inactiveAccounts.toString(),Modifier.weight(1f))}
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("TL no permissions",teamLeadsWithoutPermissions.toString(),Modifier.weight(1f));Stat("Callers unassigned",callersWithoutAssignment.toString(),Modifier.weight(1f))}
+    Text("Inactive accounts remain unable to log in. Review Team Lead permissions and Caller assignments before enabling accounts.",fontSize=11.sp,color=muted)
+    if(teamLeadsWithoutPermissions>0)Text("• Active Team Leads without configured permissions: ${teamLeadsWithoutPermissions}",fontSize=11.sp,color=ink)
+    if(callersWithoutAssignment>0)Text("• Active Callers without a Team Lead/project assignment: ${callersWithoutAssignment}",fontSize=11.sp,color=ink)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     OutlinedButton(onClick={val csv=buildAccessReviewCsv(users,projects,assignments);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"STARLETTE CRM Access Review");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Export access review CSV"))},modifier=Modifier.weight(1f)){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(6.dp));Text("Export Access CSV")}
+     TextButton(onClick={tab="Team"}){Text("Manage Team")}
+    }
+   }
+  }
+ }
  item{
   val healthIssues=buildSystemHealthIssues(users,projects,assignments,leads)
   Surface(color=Color.White,shape=RoundedCornerShape(18.dp)){
