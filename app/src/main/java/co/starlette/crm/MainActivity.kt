@@ -67,7 +67,14 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
     } catch (_:Exception) { false }
 }
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
-private fun isValidCallbackDate(value:String):Boolean {\n    if(!value.matches(Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}"))) return false\n    val format=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).apply{isLenient=false}\n    return try { val parsed=format.parse(value); parsed!=null && format.format(parsed)==value } catch (_:Exception) { false }\n}\nprivate fun csvCell(value:String)="\""+value.replace("\"","\"\"")+"\""
+private fun isValidCallbackDate(value:String):Boolean {
+    if(!value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return false
+    val format=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).apply { isLenient=false }
+    return try {
+        val parsed=format.parse(value)
+        parsed!=null && format.format(parsed)==value
+    } catch (_:Exception) { false }
+}
 private fun buildLeadReportCsv(leads:List<CrmLead>,users:List<User>):String {
     val out=StringBuilder()
     out.append("Lead Name,Phone,Project,Status,Assigned Caller,Notes\n")
