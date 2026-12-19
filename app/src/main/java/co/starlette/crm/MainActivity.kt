@@ -204,6 +204,9 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
                         Text(callback.phone,fontSize=12.sp,color=muted)
                         Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
+                        Surface(color=when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
+                            Text(when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
+                        }
                         Text(callback.projectName,fontSize=10.sp,color=muted)
                     }
                     Icon(Icons.Default.Schedule,null,tint=violet)
@@ -498,6 +501,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                         Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
                         Text(callback.phone,fontSize=12.sp,color=muted)
                         Text(callback.callbackAt,fontSize=12.sp,color=violet,fontWeight=FontWeight.Bold)
+                        Surface(color=when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->Color(0xFFFFEEEE);callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->Color(0xFFFFF4DF);else->Color(0xFFEAF7EF)},shape=RoundedCornerShape(20.dp)){
+                            Text(when{callback.callbackAt.substringBefore(" ").trim()<todayCallbackDate->"OVERDUE";callback.callbackAt.substringBefore(" ").trim()==todayCallbackDate->"TODAY";else->"UPCOMING"},Modifier.padding(horizontal=9.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=ink)
+                        }
                         Text("Caller: "+(team.firstOrNull{it.id==callback.assignedTo}?.name ?: "Unassigned")+" • "+callback.projectName,fontSize=10.sp,color=muted)
                     }
                     Icon(Icons.Default.Schedule,null,tint=violet)
