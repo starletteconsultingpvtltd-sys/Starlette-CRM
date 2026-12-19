@@ -796,6 +796,27 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  }
  }
  item{
+ val callerStats=users.filter{it.role=="Caller"}.map{caller->
+ val assigned=leads.filter{it.assignedTo==caller.id}
+ val converted=assigned.count{it.status=="Converted"}
+ Triple(caller,assigned.size,converted)
+ }.sortedWith(compareByDescending<Triple<User,Int,Int>>{it.third}.thenByDescending{it.second})
+ Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+ Text("Caller Performance Overview",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)
+ Text("Assigned lead workload and conversions by caller",fontSize=11.sp,color=muted)
+ if(callerStats.isEmpty()) Text("No callers added yet.",fontSize=12.sp,color=muted)
+ callerStats.forEach{(caller,assignedCount,convertedCount)->
+ val rate=if(assignedCount==0)0 else convertedCount*100/assignedCount
+ Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){
+ Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){Text(caller.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=ink,fontSize=13.sp);Text(if(caller.active)"ACTIVE" else "INACTIVE",fontSize=9.sp,fontWeight=FontWeight.Bold,color=if(caller.active)violet else muted)}
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Assigned",assignedCount.toString(),Modifier.weight(1f));Stat("Converted",convertedCount.toString(),Modifier.weight(1f));Stat("Rate","$rate%",Modifier.weight(1f))}
+ }
+ }
+ }
+ }
+ }
+ item{
  val adminCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
  val adminToday=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
  val adminOverdue=adminCallbacks.count{isCallbackOverdue(it.callbackAt)}
