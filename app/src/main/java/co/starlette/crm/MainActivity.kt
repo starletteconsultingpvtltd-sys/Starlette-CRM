@@ -33,10 +33,13 @@ data class User(val id:String,val name:String,val role:String,val pass:String,va
 data class Project(val name:String,val client:String,val status:String="Active",val leadId:String="")
 data class Assignment(val userId:String,val leadId:String,val projectName:String)
 data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="")
+data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String)
 private fun loadProjects(c:Context):List<Project>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("projects","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Project(o.getString("name"),o.optString("client"),o.optString("status","Active"),o.optString("leadId",""))}}
 private fun saveProjects(c:Context,p:List<Project>){val a=JSONArray();p.forEach{a.put(JSONObject().put("name",it.name).put("client",it.client).put("status",it.status).put("leadId",it.leadId))};c.getSharedPreferences("crm",0).edit().putString("projects",a.toString()).apply()}
 private fun loadAssignments(c:Context):List<Assignment>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("assignments","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);Assignment(o.getString("userId"),o.getString("leadId"),o.getString("projectName"))}}
 private fun saveAssignments(c:Context,a:List<Assignment>){val j=JSONArray();a.forEach{j.put(JSONObject().put("userId",it.userId).put("leadId",it.leadId).put("projectName",it.projectName))};c.getSharedPreferences("crm",0).edit().putString("assignments",j.toString()).apply()}
+private fun loadNotices(c:Context):List<TeamNotice>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("notices","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);TeamNotice(o.getString("id"),o.getString("title"),o.getString("message"),o.optString("createdAt"))}}
+private fun saveNotices(c:Context,notices:List<TeamNotice>){val a=JSONArray();notices.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("message",it.message).put("createdAt",it.createdAt))};c.getSharedPreferences("crm",0).edit().putString("notices",a.toString()).apply()}
 private fun loadLeads(c:Context):List<CrmLead>{val a=JSONArray(c.getSharedPreferences("crm",0).getString("leads","[]"));return (0 until a.length()).map{val o=a.getJSONObject(it);CrmLead(o.getString("id"),o.getString("name"),o.optString("phone"),o.getString("projectName"),o.optString("notes"),o.optString("status","New"),o.optString("assignedTo"))}}
 private fun saveLeads(c:Context,leads:List<CrmLead>){val a=JSONArray();leads.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("projectName",it.projectName).put("notes",it.notes).put("status",it.status).put("assignedTo",it.assignedTo))};c.getSharedPreferences("crm",0).edit().putString("leads",a.toString()).apply()}
 private fun hash(s:String)=MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString(""){"%02x".format(it)}
@@ -74,8 +77,8 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 }
 @Composable private fun Admin(c:Context,me:User,users:List<User>,change:(List<User>)->Unit,logout:()->Unit){
  var tab by remember{mutableStateOf("Dashboard")};var teamSearch by remember{mutableStateOf("")};var add by remember{mutableStateOf(false)};var notice by remember{mutableStateOf("")};var selected by remember{mutableStateOf<User?>(null)}
- var projects by remember{mutableStateOf(loadProjects(c))};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var leadSearch by remember{mutableStateOf("")};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)}
- Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
+ var projects by remember{mutableStateOf(loadProjects(c))};var notices by remember{mutableStateOf(loadNotices(c))};var showNotice by remember{mutableStateOf(false)};var assignments by remember{mutableStateOf(loadAssignments(c))};var leads by remember{mutableStateOf(loadLeads(c))};var leadSearch by remember{mutableStateOf("")};var showLead by remember{mutableStateOf(false)};var showImport by remember{mutableStateOf(false)};var distributeProject by remember{mutableStateOf(false)};var showProject by remember{mutableStateOf(false)};var resetTarget by remember{mutableStateOf<User?>(null)};var removeTarget by remember{mutableStateOf<User?>(null)};var callerTarget by remember{mutableStateOf<User?>(null)};var projectTarget by remember{mutableStateOf<Project?>(null)};var leadStatusTarget by remember{mutableStateOf<CrmLead?>(null)};var deleteLeadTarget by remember{mutableStateOf<CrmLead?>(null)}
+ Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Dashboard","Team","Projects","Leads","Reports","Updates").forEach{NavigationBarItem(selected=tab==it,onClick={tab=it},icon={Icon(when(it){"Dashboard"->Icons.Default.Dashboard;"Team"->Icons.Default.Groups;"Projects"->Icons.Default.FolderOpen;"Leads"->Icons.Default.ContactPhone;"Updates"->Icons.Default.Campaign;else->Icons.Default.Assessment},null)},label={Text(it,fontSize=10.sp)})}}}){pad->
  LazyColumn(Modifier.fillMaxSize().padding(pad),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
  item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("STARLETTE CRM",fontWeight=FontWeight.ExtraBold,color=ink,fontSize=18.sp);Text("ADMIN WORKSPACE",color=violet,fontSize=10.sp)};TextButton(onClick=logout){Text("Logout")}}}
  item{Text("Hello, "+me.name+" 👋",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text("Manage people, projects and performance",color=muted,fontSize=12.sp)}
@@ -89,6 +92,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  item{Tile("Create Projects","Set up clients and campaigns",Icons.Default.FolderOpen){tab="Projects"}}
  item{Tile("Lead Management","Add, import and distribute campaign leads",Icons.Default.ContactPhone){tab="Leads"}}
  item{Tile("Reports & Excel","Performance reports will activate with calling data",Icons.Default.Assessment){tab="Reports"}}
+ item{Tile("Team Announcements","Publish important updates for your team",Icons.Default.Campaign){tab="Updates"}}
  }
  "Team"->{
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={add=true}){Text("+ Add")}}}
@@ -111,6 +115,12 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  items(leads.filter{lead->val q=leadSearch.trim();q.isBlank()||lead.name.contains(q,true)||lead.phone.contains(q,true)||lead.projectName.contains(q,true)||lead.notes.contains(q,true)}){lead->Surface(color=Color.White,shape=RoundedCornerShape(15.dp)){Column(Modifier.fillMaxWidth().padding(14.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(lead.name,fontWeight=FontWeight.SemiBold,color=ink);Text(lead.phone.ifBlank{"No phone"}+" • "+lead.projectName,fontSize=11.sp,color=muted)};Text(lead.status,color=violet,fontSize=11.sp)};Text(if(lead.assignedTo.isBlank())"Unassigned" else "Caller: "+(users.firstOrNull{it.id==lead.assignedTo}?.name?:lead.assignedTo),fontSize=11.sp,color=violet);if(lead.notes.isNotBlank())Text(lead.notes,fontSize=11.sp,color=muted);Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){TextButton(onClick={leadStatusTarget=lead}){Text("Update status")};TextButton(onClick={deleteLeadTarget=lead}){Text("Delete",color=Color(0xFFD45B68))}}}}
  }
  }
+ "Updates"->{
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team Announcements",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={showNotice=true}){Text("+ New")}}}
+ item{Text("Announcements are saved on this device. They will appear in Team Lead and Caller panels when those panels are enabled.",fontSize=12.sp,color=muted)}
+ if(notices.isEmpty())item{Text("No announcements yet. Publish your first team update.",color=muted)}
+ items(notices){noticeItem->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text(noticeItem.title,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={notices=notices.filterNot{it.id==noticeItem.id};saveNotices(c,notices)}){Text("Delete",color=Color(0xFFD45B68))}};Text(noticeItem.message,color=muted,fontSize=13.sp);Text(noticeItem.createdAt,fontSize=10.sp,color=violet)}}}
+ }
  "Reports"->{
  item{Text("Performance reports",fontWeight=FontWeight.Bold,fontSize=19.sp,color=ink)}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Total leads",leads.size.toString(),Modifier.weight(1f));Stat("Assigned",leads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f));Stat("Unassigned",leads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f))}}
@@ -123,6 +133,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  }
  }
  if(add)AddDialog({add=false}){n,r,i,p->if(users.any{it.id.equals(i,true)})notice="Login ID already exists." else{change(users+User(i,n,r,hash(p)));notice="Account created on this device. Share credentials securely.";add=false}}
+ if(showNotice)NoticeDialog({showNotice=false}){title,message->val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date());notices=listOf(TeamNotice(System.currentTimeMillis().toString(),title,message,stamp))+notices;saveNotices(c,notices);showNotice=false;notice="Announcement published on this device."}
  if(showProject)ProjectDialog({showProject=false}){name,client->if(projects.any{it.name.equals(name,true)})notice="Project already exists." else{projects=projects+Project(name,client);saveProjects(c,projects);showProject=false}}
  if(showLead)LeadDialog(projects,{showLead=false}){name,phone,project,notes->leads=leads+CrmLead(System.currentTimeMillis().toString(),name,phone,project,notes);saveLeads(c,leads);showLead=false;notice="Lead added."}
  if(showImport)ImportLeadsDialog(projects,{showImport=false}){imported->val existing=leads.map{it.phone+"|"+it.projectName}.toSet();val fresh=imported.filter{(it.phone+"|"+it.projectName) !in existing};leads=leads+fresh;saveLeads(c,leads);showImport=false;notice="${fresh.size} leads imported. Duplicate phone/project rows skipped."}
@@ -138,6 +149,22 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 
  if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},title={Text("Admin status")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
 }
+@Composable
+private fun NoticeDialog(close:()->Unit,publish:(String,String)->Unit){
+    var title by remember{mutableStateOf("")}
+    var message by remember{mutableStateOf("")}
+    AlertDialog(
+        onDismissRequest=close,
+        title={Text("New team announcement")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            OutlinedTextField(title,{title=it},label={Text("Announcement title")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(message,{message=it},label={Text("Message")},modifier=Modifier.fillMaxWidth(),minLines=3)
+        }},
+        confirmButton={Button(enabled=title.isNotBlank()&&message.isNotBlank(),onClick={publish(title.trim(),message.trim())}){Text("Publish")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}}
+    )
+}
+
 @Composable private fun ProjectDialog(close:()->Unit,create:(String,String)->Unit){
  var name by remember{mutableStateOf("")};var client by remember{mutableStateOf("")}
  AlertDialog(onDismissRequest=close,title={Text("New project")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Project / campaign name")},singleLine=true);OutlinedTextField(client,{client=it},label={Text("Client name")},singleLine=true)}},confirmButton={Button(enabled=name.isNotBlank()&&client.isNotBlank(),onClick={create(name.trim(),client.trim())}){Text("Save project")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
