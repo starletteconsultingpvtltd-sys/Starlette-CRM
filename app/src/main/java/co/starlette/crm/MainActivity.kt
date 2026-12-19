@@ -715,6 +715,14 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             val followUpLeads=leads.filter{it.status=="Follow-up"}
             val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
             val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
+            val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
+            val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
+            fun exportFollowUps(rows:List<CrmLead>,subject:String){
+                val csvRows=rows.map{lead->listOf(lead.name,lead.phone,lead.projectName,team.firstOrNull{it.id==lead.assignedTo}?.name?:"Unassigned",lead.status,lead.notes).joinToString(","){csvCell(it)}}
+                val csv=(listOf("Lead Name,Phone,Project,Caller,Status,Notes")+csvRows).joinToString("\\n")
+                val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,csv)}
+                c.startActivity(Intent.createChooser(send,"Share follow-up CSV"))
+            }
             item{
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Stat("Pending follow-ups",followUpLeads.size.toString(),Modifier.weight(1f))
@@ -745,10 +753,14 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 )
             }
             if(searchedFollowUpLeads.isNotEmpty())item{
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                OutlinedButton(onClick={exportFollowUps(searchedFollowUpLeads,"STARLETTE CRM Filtered Follow-ups")},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(6.dp));Text("Export Filtered Follow-ups CSV (${searchedFollowUpLeads.size})") }
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("${selectedFollowUpLeadIds.intersect(searchedFollowUpLeads.map{it.id}.toSet()).size} selected",fontSize=12.sp,color=violet,modifier=Modifier.weight(1f))
                     TextButton(onClick={selectedFollowUpLeadIds=if(searchedFollowUpLeads.all{it.id in selectedFollowUpLeadIds})selectedFollowUpLeadIds-searchedFollowUpLeads.map{it.id}.toSet() else selectedFollowUpLeadIds+searchedFollowUpLeads.map{it.id}}){Text("Select all")}
                     TextButton(onClick={selectedFollowUpLeadIds=emptySet()}){Text("Clear")}
+                }
+                if(selectedVisibleFollowUps.isNotEmpty())OutlinedButton(onClick={exportFollowUps(selectedVisibleFollowUps,"STARLETTE CRM Selected Follow-ups")},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(6.dp));Text("Export Selected (${selectedVisibleFollowUps.size}) CSV")}
                 }
             }
             if(selectedFollowUpLeadIds.isNotEmpty()&&canReassignLeads)item{
@@ -816,10 +828,10 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     }
     if(showBulkFollowUpActions)BulkLeadActionsDialog(
         count=selectedFollowUpLeadIds.size,
-        users=team,
+        users=bulkEligibleCallers,
         close={showBulkFollowUpActions=false},
         apply={callerId,status->
-            val chosenIds=selectedFollowUpLeadIds
+            val chosenIds=selectedFollowUpLeadIds.intersect(searchedFollowUpLeads.map{it.id}.toSet())
             val allLeads=loadLeads(c)
             saveLeads(c,allLeads.map{lead->
                 if(lead.id in chosenIds){
