@@ -94,13 +94,16 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var refresh by remember{mutableIntStateOf(0)}
     var search by remember{mutableStateOf("")}
+    var selectedLeadFilter by remember{mutableStateOf("All statuses")}
+    var leadFilterExpanded by remember{mutableStateOf(false)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
     val projectNames=assignments.map{it.projectName}.toSet()
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
     val leads=remember(refresh){loadLeads(c).filter{it.assignedTo==me.id && it.projectName in projectNames}}
-    val visibleLeads=leads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
+    val filteredLeads=leads.filter{selectedLeadFilter=="All statuses" || it.status==selectedLeadFilter}
+    val visibleLeads=filteredLeads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
     val priorityOrder=listOf("Follow-up","New","Attempted","Not Connected")
     val orderedVisibleLeads=visibleLeads.sortedBy{lead->priorityOrder.indexOf(lead.status).let{if(it<0)priorityOrder.size else it}}
     val connected=leads.count{it.status in listOf("Connected","Interested","Converted")}
@@ -146,6 +149,20 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
         item{Text("My Leads",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         item{
             OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search name, phone or project")},leadingIcon={Icon(Icons.Default.Search,null)})
+        }
+        item{
+            Box {
+                OutlinedButton(onClick={leadFilterExpanded=true},modifier=Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FilterList,null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Status: $selectedLeadFilter")
+                }
+                DropdownMenu(expanded=leadFilterExpanded,onDismissRequest={leadFilterExpanded=false}) {
+                    (listOf("All statuses","New","Attempted","Connected","Not Connected","Follow-up","Interested","Not Interested","Converted","Invalid")).forEach { status ->
+                        DropdownMenuItem(text={Text(status)},onClick={selectedLeadFilter=status;leadFilterExpanded=false})
+                    }
+                }
+            }
         }
         if(visibleLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text(if(leads.isEmpty())"No leads assigned to you yet." else "No matching leads found.",Modifier.padding(14.dp),color=muted)}}
         items(orderedVisibleLeads.take(100)){lead->
