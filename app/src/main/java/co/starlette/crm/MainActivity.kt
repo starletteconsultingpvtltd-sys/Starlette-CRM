@@ -693,7 +693,7 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team members",users.size.toString(),Modifier.weight(1f));Stat("Active accounts",users.count{it.active}.toString(),Modifier.weight(1f))}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Team Leads",users.count{it.role=="Team Lead"}.toString(),Modifier.weight(1f));Stat("Active Projects",projects.count{it.status=="Active"}.toString(),Modifier.weight(1f))}}
  item{
- val adminCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}
+ val adminCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
  val adminToday=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
  val adminOverdue=adminCallbacks.count{isCallbackOverdue(it.callbackAt)}
  val adminTodayCount=adminCallbacks.count{it.callbackAt.substringBefore(" ").trim()==adminToday && !isCallbackOverdue(it.callbackAt)}
@@ -702,6 +702,20 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
  Text("Company Callback Overview",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Total",adminCallbacks.size.toString(),Modifier.weight(1f));Stat("Overdue",adminOverdue.toString(),Modifier.weight(1f))}
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Today",adminTodayCount.toString(),Modifier.weight(1f));Stat("Upcoming",adminUpcoming.toString(),Modifier.weight(1f))}
+ Text("Next scheduled callbacks",fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=ink)
+ if(adminCallbacks.isEmpty()) Text("No callbacks scheduled.",fontSize=12.sp,color=muted)
+ adminCallbacks.take(5).forEach{callback->
+ Surface(color=Color.White,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth().clickable{leadStatusTarget=callback}){
+ Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+ Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+ Text(callback.name,fontWeight=FontWeight.SemiBold,color=ink)
+ Text(callback.callbackAt+" • "+callback.projectName,fontSize=11.sp,color=violet)
+ Text("Caller: "+(users.firstOrNull{it.id==callback.assignedTo}?.name?:if(callback.assignedTo.isBlank())"Unassigned" else callback.assignedTo),fontSize=10.sp,color=muted)
+ }
+ Text(if(isCallbackOverdue(callback.callbackAt))"OVERDUE" else if(callback.callbackAt.substringBefore(" ").trim()==adminToday)"TODAY" else "UPCOMING",fontSize=9.sp,fontWeight=FontWeight.Bold,color=if(isCallbackOverdue(callback.callbackAt))Color(0xFFD45B68) else violet)
+ }
+ }
+ }
  }
  }
  item{Tile("Add Team Lead / Caller","Create login ID and password",Icons.Default.PersonAdd){add=true}}
