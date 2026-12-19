@@ -94,6 +94,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
+    var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var followUpSearch by remember{mutableStateOf("")}
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
@@ -233,10 +234,17 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
                     Text(lead.phone,fontSize=12.sp,color=ink)
                     Text(lead.projectName+" • "+callerName,fontSize=11.sp,color=muted)
                     if(lead.notes.isNotBlank()) Text(lead.notes,fontSize=11.sp,color=muted)
-                    OutlinedButton(onClick={selectedReassignLead=lead},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=7.dp)){
-                        Icon(Icons.Default.Person,null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Reassign caller")
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
+                        OutlinedButton(onClick={selectedStatusLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
+                            Icon(Icons.Default.Edit,null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Update status")
+                        }
+                        OutlinedButton(onClick={selectedReassignLead=lead},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=7.dp)){
+                            Icon(Icons.Default.Person,null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Reassign")
+                        }
                     }
                 }
             }
@@ -262,6 +270,14 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,logout:()->Unit){
             }
         }
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
+    }
+    selectedStatusLead?.let{lead->
+        LeadStatusDialog(lead,{selectedStatusLead=null}){status->
+            val allLeads=loadLeads(c)
+            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(status=status)else it})
+            selectedStatusLead=null
+            refresh++
+        }
     }
     selectedReassignLead?.let{lead->
         val eligibleCallers=team.filter{caller->assignments.any{it.userId==caller.id && it.projectName==lead.projectName}}
