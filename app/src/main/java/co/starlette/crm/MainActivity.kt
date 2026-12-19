@@ -506,6 +506,11 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val callerFilteredCallbacks=when(selectedCallbackCaller){"All callers"->scheduledCallbacks;"Unassigned"->scheduledCallbacks.filter{it.assignedTo.isBlank()};else->scheduledCallbacks.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedCallbackCaller}}
     val searchedCallbacks=callerFilteredCallbacks.filter{lead->lead.name.contains(callbackSearch.trim(),true)||lead.phone.contains(callbackSearch.trim(),true)||lead.projectName.contains(callbackSearch.trim(),true)}
     val timingFilteredCallbacks=searchedCallbacks.filter{lead->when(selectedCallbackTiming){"Overdue"->isCallbackOverdue(lead.callbackAt);"Today"->lead.callbackAt.substringBefore(" ").trim()==todayCallbackDate && !isCallbackOverdue(lead.callbackAt);"Upcoming"->lead.callbackAt.substringBefore(" ").trim()>todayCallbackDate;else->true}}
+    val followUpLeads=leads.filter{it.status=="Follow-up"}
+    val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
+    val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
+    val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
+    val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -712,14 +717,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         }
         if(canViewFollowUps){
             item{Text("Follow-up Queue",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
-            val followUpLeads=leads.filter{it.status=="Follow-up"}
-            val filteredFollowUpLeads=when(selectedFollowUpCaller){ "All callers"->followUpLeads; "Unassigned"->followUpLeads.filter{it.assignedTo.isBlank()}; else->followUpLeads.filter{lead->team.firstOrNull{it.id==lead.assignedTo}?.name==selectedFollowUpCaller} }
-            val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
-            val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
-            val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
             fun exportFollowUps(rows:List<CrmLead>,subject:String){
                 val csvRows=rows.map{lead->listOf(lead.name,lead.phone,lead.projectName,team.firstOrNull{it.id==lead.assignedTo}?.name?:"Unassigned",lead.status,lead.notes).joinToString(","){csvCell(it)}}
-                val csv=(listOf("Lead Name,Phone,Project,Caller,Status,Notes")+csvRows).joinToString("\\n")
+                val csv=(listOf("Lead Name,Phone,Project,Caller,Status,Notes")+csvRows).joinToString("\n")
                 val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,csv)}
                 c.startActivity(Intent.createChooser(send,"Share follow-up CSV"))
             }
@@ -763,9 +763,9 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 if(selectedVisibleFollowUps.isNotEmpty())OutlinedButton(onClick={exportFollowUps(selectedVisibleFollowUps,"STARLETTE CRM Selected Follow-ups")},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(6.dp));Text("Export Selected (${selectedVisibleFollowUps.size}) CSV")}
                 }
             }
-            if(selectedFollowUpLeadIds.isNotEmpty()&&canReassignLeads)item{
+            if(selectedVisibleFollowUps.isNotEmpty()&&canReassignLeads)item{
                 Button(onClick={showBulkFollowUpActions=true},modifier=Modifier.fillMaxWidth()){
-                    Icon(Icons.Default.Groups,null);Spacer(Modifier.width(7.dp));Text("Bulk reassign / update (${selectedFollowUpLeadIds.size})")
+                    Icon(Icons.Default.Groups,null);Spacer(Modifier.width(7.dp));Text("Bulk reassign / update (${selectedVisibleFollowUps.size})")
                 }
             }
             if(followUpLeads.isEmpty()) item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No leads are currently marked for follow-up.",Modifier.padding(14.dp),color=muted)}}
@@ -827,7 +827,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
     }
     if(showBulkFollowUpActions)BulkLeadActionsDialog(
-        count=selectedFollowUpLeadIds.size,
+        count=selectedVisibleFollowUps.size,
         users=bulkEligibleCallers,
         close={showBulkFollowUpActions=false},
         apply={callerId,status->
