@@ -1208,17 +1208,33 @@ private fun ReassignLeadDialog(lead:CrmLead,callers:List<User>,close:()->Unit,sa
     BulkLeadActionsDialog(
         count=selectedLeadIds.size,
         users=users,
+        enableDistribution=true,
         close={showBulkLeadActions=false},
         apply={callerId,status->
             val chosenIds=selectedLeadIds
+            val distributeEvenly=callerId=="__DISTRIBUTE__"
+            val eligibleByProject=chosenIds.mapNotNull{id->leads.firstOrNull{it.id==id}?.projectName}.distinct().associateWith{projectName->
+                assignments.filter{it.projectName==projectName}.mapNotNull{a->users.firstOrNull{it.id==a.userId&&it.role=="Caller"&&it.active}}.distinctBy{it.id}
+            }
+            val loadByCaller=users.filter{it.role=="Caller"}.associate{caller->caller.id to leads.count{it.assignedTo==caller.id}}.toMutableMap()
+            var distributedCount=0
             leads=leads.map { lead ->
                 if(lead.id in chosenIds) {
                     val changed=if(status=="No change") lead else withLeadStatus(lead,status,"")
-                    changed.copy(assignedTo=callerId)
+                    if(distributeEvenly){
+                        val eligible=eligibleByProject[lead.projectName].orEmpty()
+                        if(eligible.isEmpty()) changed.copy(assignedTo="")
+                        else {
+                            val target=eligible.minByOrNull{loadByCaller[it.id]?:0}!!
+                            loadByCaller[target.id]=(loadByCaller[target.id]?:0)+1
+                            distributedCount++
+                            changed.copy(assignedTo=target.id)
+                        }
+                    } else changed.copy(assignedTo=callerId)
                 } else lead
             }
             saveLeads(c,leads)
-            val callerLabel=if(callerId.isBlank()) "Unassigned" else (users.firstOrNull{it.id==callerId}?.name ?: callerId)
+            val callerLabel=if(distributeEvenly) "evenly across active project callers ($distributedCount distributed)" else if(callerId.isBlank()) "Unassigned" else (users.firstOrNull{it.id==callerId}?.name ?: callerId)
             record("Bulk updated ${chosenIds.size} leads: caller $callerLabel, status $status")
             selectedLeadIds=emptySet()
             showBulkLeadActions=false
@@ -1724,6 +1740,7 @@ private fun LeadStatusDialog(lead:CrmLead,close:()->Unit,save:(String,String)->U
 private fun BulkLeadActionsDialog(
     count:Int,
     users:List<User>,
+    enableDistribution:Boolean=false,
     close:()->Unit,
     apply:(String,String)->Unit
 ) {
@@ -1738,14 +1755,15 @@ private fun BulkLeadActionsDialog(
         title={Text("Bulk actions • $count leads")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text("Assign all selected leads to one caller and optionally update their status. Choose Unassigned to clear current assignments.",fontSize=12.sp,color=muted)
+                Text(if(enableDistribution) "Assign all selected leads to one caller, distribute evenly among active callers assigned to each project, or clear assignments. You can also update status." else "Assign all selected leads to one caller and optionally update their status. Choose Unassigned to clear current assignments.",fontSize=12.sp,color=muted)
                 Box {
                     OutlinedButton(onClick={callerExpanded=true},modifier=Modifier.fillMaxWidth()) {
-                        Text(if(callerId.isBlank()) "Unassigned" else (callers.firstOrNull{it.id==callerId}?.name ?: "Select caller"))
+                        Text(when { callerId.isBlank()->"Unassigned"; callerId=="__DISTRIBUTE__"->"Distribute evenly by project"; else->callers.firstOrNull{it.id==callerId}?.name ?: "Select caller" })
                         Icon(Icons.Default.ArrowDropDown,null)
                     }
                     DropdownMenu(expanded=callerExpanded,onDismissRequest={callerExpanded=false}) {
                         DropdownMenuItem(text={Text("Unassigned")},onClick={callerId="";callerExpanded=false})
+                        if(enableDistribution) DropdownMenuItem(text={Text("Distribute evenly by project")},onClick={callerId="__DISTRIBUTE__";callerExpanded=false})
                         callers.forEach { user ->
                             DropdownMenuItem(text={Text(user.name)},onClick={callerId=user.id;callerExpanded=false})
                         }
