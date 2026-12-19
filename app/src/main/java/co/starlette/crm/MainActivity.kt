@@ -343,28 +343,52 @@ private fun save(c:Context,u:List<User>){val a=JSONArray();u.forEach{a.put(JSONO
 
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=android.graphics.Color.rgb(247,246,252);window.navigationBarColor=android.graphics.Color.rgb(247,246,252);window.decorView.systemUiVisibility=0x2000 or 0x10;setContent{MaterialTheme(colorScheme=lightColorScheme(primary=violet,background=canvas,surface=Color.White,onSurface=ink)){App(this)}}}}
 @Composable private fun App(c:Context){
- var all by remember{mutableStateOf(load(c))};var logged by remember{mutableStateOf<User?>(null)};var err by remember{mutableStateOf("")}
- if(all.isEmpty()) Auth("Create Master Admin","Create the first administrator account","Create Admin",true,err){n,i,p->if(n.isBlank()||i.isBlank()||p.length<8)err="Enter name, ID and password (minimum 8 characters)." else{val u=User(i.trim(),n.trim(),"Admin",hash(p));all=listOf(u);save(c,all);attendanceAction(c,u,"checkin");logged=u;err=""}}
- else if(logged==null) Auth("STARLETTE CRM","Login with credentials provided by Admin","Login",false,err){_,i,p->
-    val remaining=loginLockoutRemaining(c)
-    if(remaining>0L) err="Too many failed attempts. Try again in "+((remaining+999L)/1000L)+" seconds."
-    else {
-        val u=all.firstOrNull{it.id.equals(i.trim(),true)&&it.pass==hash(p)&&it.active}
-        if(u==null) {
-            val attemptsLeft=registerFailedLogin(c)
-            err=if(attemptsLeft==60) "5 failed attempts. Login is locked for 60 seconds." else "Invalid ID/password or inactive account. "+attemptsLeft+" attempts remaining before temporary lockout."
-        } else {
-            clearLoginFailures(c)
-            attendanceAction(c,u,"checkin")
-            logged=u
-            err=""
+    var all by remember { mutableStateOf(load(c)) }
+    var logged by remember { mutableStateOf<User?>(null) }
+    var err by remember { mutableStateOf("") }
+    var signingIn by remember { mutableStateOf(false) }
+
+    if(logged==null) {
+        Auth("STARLETTE CRM","Secure Admin / Team Lead / Caller login using your registered email","Login",false,
+            if(signingIn) "Connecting securely to STARLETTE CRM..." else err) { _, email, password ->
+            if(signingIn) return@Auth
+            if(email.isBlank() || !email.contains("@") || password.isBlank()) {
+                err="Enter your registered email address and password."
+            } else {
+                signingIn=true
+                err=""
+                Thread {
+                    val result=SupabaseAuth.signIn(c,email,password)
+                    runOnUiThread {
+                        signingIn=false
+                        val account=result.user
+                        if(account==null) {
+                            err=result.error ?: "Login failed. Please try again."
+                        } else {
+                            val existing=all.filterNot { it.id.equals(account.id,true) }
+                            all= listOf(account)+existing
+                            save(c,all)
+                            attendanceAction(c,account,"checkin")
+                            logged=account
+                            err=""
+                        }
+                    }
+                }.start()
+            }
+        }
+    } else if(logged!!.role=="Admin") {
+        Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id} ?: logged},{attendanceAction(c,logged!!,"checkout");logged=null;Thread{SupabaseAuth.signOut(c)}.start()})
+    } else if(logged!!.role=="Team Lead") {
+        TeamLeadPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id} ?: logged},{attendanceAction(c,logged!!,"checkout");logged=null;Thread{SupabaseAuth.signOut(c)}.start()})
+    } else if(logged!!.role=="Caller") {
+        CallerPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id} ?: logged},{attendanceAction(c,logged!!,"checkout");logged=null;Thread{SupabaseAuth.signOut(c)}.start()})
+    } else {
+        Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+            Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink)
+            Text(logged!!.role+" Panel",fontSize=22.sp,color=violet)
+            Button(onClick={logged=null;Thread{SupabaseAuth.signOut(c)}.start()}) { Text("Logout") }
         }
     }
-}
- else if(logged!!.role=="Admin") Admin(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{attendanceAction(c,logged!!,"checkout");logged=null})
- else if(logged!!.role=="Team Lead") TeamLeadPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
- else if(logged!!.role=="Caller") CallerPanel(c,logged!!,all,{updated->all=updated;save(c,updated);logged=updated.firstOrNull{it.id==logged?.id}},{logged=null})
- else Column(Modifier.fillMaxSize().background(canvas).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("STARLETTE",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ink);Text(logged!!.role+" Panel",fontSize=22.sp,color=violet);Button(onClick={logged=null}){Text("Logout")}}
 }
 @Composable
 private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<User>)->Unit,logout:()->Unit){
