@@ -202,16 +202,16 @@ private fun buildProjectPerformanceCsv(projects:List<Project>,leads:List<CrmLead
     return out.toString()
 }
 private fun buildLeadAllocationHealthCsv(projects:List<Project>,leads:List<CrmLead>,users:List<User>):String {
-    val out=StringBuilder("Record Type,Project,Lead Name,Phone,Status,Assigned Caller,Project Total Leads,Assigned Leads,Unassigned Leads,Active Callers\\n")
+    val out=StringBuilder("Record Type,Project,Lead Name,Phone,Status,Assigned Caller,Project Total Leads,Assigned Leads,Unassigned Leads,Active Callers\n")
     projects.forEach { project ->
         val rows=leads.filter{it.projectName==project.name}
         val assigned=rows.count{it.assignedTo.isNotBlank()}
         val activeCallers=users.count{caller->caller.role=="Caller" && caller.active && rows.any{it.assignedTo==caller.id}}
-        out.append(listOf("PROJECT SUMMARY",project.name,"","","","","${rows.size}",assigned.toString(),(rows.size-assigned).toString(),activeCallers.toString()).joinToString(","){csvCell(it)}).append("\\n")
+        out.append(listOf("PROJECT SUMMARY",project.name,"","","","","${rows.size}",assigned.toString(),(rows.size-assigned).toString(),activeCallers.toString()).joinToString(","){csvCell(it)}).append("\n")
         rows.filter{lead->lead.assignedTo.isBlank() || users.firstOrNull{it.id==lead.assignedTo}?.let{!it.active || it.role!="Caller"}==true}.forEach { lead ->
             val caller=users.firstOrNull{it.id==lead.assignedTo}
             val issue=if(lead.assignedTo.isBlank()) "Unassigned" else if(caller==null) "Unknown account" else if(!caller.active) "Inactive caller" else "Invalid assignment"
-            out.append(listOf(issue,project.name,lead.name,lead.phone,lead.status,caller?.name?:lead.assignedTo,rows.size.toString(),assigned.toString(),(rows.size-assigned).toString(),activeCallers.toString()).joinToString(","){csvCell(it)}).append("\\n")
+            out.append(listOf(issue,project.name,lead.name,lead.phone,lead.status,caller?.name?:lead.assignedTo,rows.size.toString(),assigned.toString(),(rows.size-assigned).toString(),activeCallers.toString()).joinToString(","){csvCell(it)}).append("\n")
         }
     }
     return out.toString()
