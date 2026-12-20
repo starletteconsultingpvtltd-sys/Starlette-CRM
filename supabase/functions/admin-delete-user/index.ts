@@ -25,11 +25,8 @@ Deno.serve(async(req:Request)=>{
  const {data:target,error:targetError}=await auth.adminClient.from("profiles").select("role").eq("id",userId).maybeSingle();
  if(targetError||!target)return respond(404,{error:"CRM account not found."});
  if(target.role==="Admin")return respond(403,{error:"Admin accounts cannot be removed from this screen."});
- // Teams restrict deleting their Team Lead; remove those team rows first. Other related rows use FK cascade/set-null.
- if(target.role==="Team Lead"){
-  const {error:teamError}=await auth.adminClient.from("teams").delete().eq("team_lead_id",userId);
-  if(teamError)return respond(400,{error:"Could not clean up Team Lead teams: "+teamError.message});
- }
+ // Related CRM rows are cleaned by database foreign-key cascades/set-null.
+ // Team Lead teams now cascade with the profile, avoiding a partial pre-delete.
  const {error}=await auth.adminClient.auth.admin.deleteUser(userId);
  if(error)return respond(400,{error:error.message});
  return respond(200,{success:true});
