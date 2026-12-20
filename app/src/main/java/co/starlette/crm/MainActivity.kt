@@ -96,8 +96,17 @@ private object AdminCloudBackupScheduler {
         val task = Runnable {
             if (app.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).getString("crm_role", "") == "Admin") {
                 Thread {
-                    val error = SupabaseAuth.uploadAdminSnapshot(app, createBackupJson(app))
-                    if (error != null) android.util.Log.w("STARLETTE_CRM", "Automatic cloud backup failed: $error")
+                    val snapshot = createBackupJson(app)
+                    val backupError = SupabaseAuth.uploadAdminSnapshot(app, snapshot)
+                    if (backupError != null) {
+                        android.util.Log.w("STARLETTE_CRM", "Automatic cloud backup failed: $backupError")
+                    }
+                    val (summary, importError) = SupabaseAuth.importLegacySnapshot(app, snapshot)
+                    if (importError != null) {
+                        android.util.Log.w("STARLETTE_CRM", "Automatic CRM data sync failed: $importError")
+                    } else {
+                        android.util.Log.i("STARLETTE_CRM", "Automatic CRM data sync complete: $summary")
+                    }
                 }.start()
             }
         }
