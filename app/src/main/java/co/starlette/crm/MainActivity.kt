@@ -940,7 +940,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             var error: String? = null
             val completedChanges = mutableListOf<Pair<CrmLead, String>>()
             for ((updatedLead, callerId) in changes) {
-                val localTeamId = loadAssignments(c).firstOrNull { it.userId == callerId && it.projectName == updatedLead.projectName }?.teamId.orEmpty()
+                val localTeamId = loadAssignments(c).firstOrNull { it.leadId == me.id && it.userId == callerId && it.projectName == updatedLead.projectName }?.teamId.orEmpty()
                 error = SupabaseAuth.syncTeamLeadLead(c, me, updatedLead, callerId, localTeamId)
                 if (error != null) break
                 completedChanges.add(updatedLead to callerId)
