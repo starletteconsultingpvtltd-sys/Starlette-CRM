@@ -432,6 +432,22 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     var showCallerBulkStatus by remember{mutableStateOf(false)}
     var showPasswordChange by remember{mutableStateOf(false)}
     var callerSyncNotice by remember{mutableStateOf("")}
+    fun refreshCallerCloud() {
+        Thread {
+            val (cloudLeads, error) = SupabaseAuth.downloadCallerAssignedLeads(c, me)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (cloudLeads != null) {
+                    val localOnly = loadLeads(c).filterNot { it.assignedTo == me.id }
+                    saveLeads(c, localOnly + cloudLeads)
+                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned leads"
+                    refresh++
+                } else {
+                    callerSyncNotice = "Cloud refresh issue • ${error ?: "Please try again."}"
+                }
+            }
+        }.start()
+    }
+    LaunchedEffect(me.id) { refreshCallerCloud() }
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
     val projectNames=assignments.map{it.projectName}.toSet()
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
@@ -468,7 +484,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                     Text("STARLETTE",fontSize=21.sp,fontWeight=FontWeight.ExtraBold,color=ink)
                     Text("CALLER WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                 }
-                TextButton(onClick={refresh++}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
+                TextButton(onClick={refreshCallerCloud()}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
                 TextButton(onClick={showPasswordChange=true}){Text("Security")}
                 TextButton(onClick=logout){Text("Logout")}
             }
