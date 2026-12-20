@@ -467,6 +467,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     var selectedCallerLeadIds by remember{mutableStateOf(setOf<String>())}
     var showCallerBulkStatus by remember{mutableStateOf(false)}
     var showPasswordChange by remember{mutableStateOf(false)}
+    var callerPasswordSaving by remember{mutableStateOf(false)}
     var callerSyncNotice by remember{mutableStateOf("")}
     var callerRefreshing by remember{mutableStateOf(false)}
     fun refreshCallerCloud() {
@@ -864,11 +865,22 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             refresh++
         }
     }
-    if(showPasswordChange) AccountPasswordDialog(me,{showPasswordChange=false}){newPassword->
-        updateUsers(users.map{if(it.id==me.id)it.copy(pass=hash(newPassword))else it})
-        val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
-        saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"PASSWORD CHANGE • "+me.role+" • "+me.name,stamp))+loadAudit(c))
-        showPasswordChange=false
+    if(showPasswordChange) CallerCloudPasswordDialog({showPasswordChange=false}){newPassword->
+        if(!callerPasswordSaving){
+            callerPasswordSaving=true
+            Thread {
+                val error=SupabaseAuth.updateOwnPassword(c,newPassword)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    callerPasswordSaving=false
+                    if(error==null){
+                        val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+                        saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER CLOUD PASSWORD UPDATED • "+me.name,stamp))+loadAudit(c))
+                        callerSyncNotice="Account password updated successfully."
+                        showPasswordChange=false
+                    } else callerSyncNotice="Password update failed • $error"
+                }
+            }.start()
+        }
     }
 }
 
@@ -2361,6 +2373,19 @@ private fun BackupDialog(close:()->Unit,restore:(String)->Unit,export:()->Unit){
         confirmButton={TextButton(onClick={confirmRestore=false;restore(raw.trim())}){Text("Confirm restore",color=Color(0xFFD45B68))}},
         dismissButton={TextButton(onClick={confirmRestore=false}){Text("Go back")}}
     )
+}
+
+@Composable
+private fun CallerCloudPasswordDialog(close:()->Unit,save:(String)->Unit){
+    var next by remember{mutableStateOf("")}
+    var confirm by remember{mutableStateOf("")}
+    var error by remember{mutableStateOf("")}
+    AlertDialog(onDismissRequest=close,title={Text("Update account password")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Your active secure session verifies your account. Choose a new password of at least 8 characters.",fontSize=12.sp,color=muted)
+        OutlinedTextField(next,{next=it;error=""},label={Text("New password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(confirm,{confirm=it;error=""},label={Text("Confirm new password")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        if(error.isNotBlank())Text(error,color=Color(0xFFD45B68),fontSize=12.sp)
+    }},confirmButton={Button(enabled=next.length>=8&&confirm.isNotBlank(),onClick={if(next!=confirm)error="New passwords do not match." else save(next)}){Text("Update password")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable

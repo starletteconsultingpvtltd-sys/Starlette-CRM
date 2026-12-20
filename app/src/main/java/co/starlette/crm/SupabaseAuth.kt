@@ -491,6 +491,24 @@ internal object SupabaseAuth {
             null
         } catch (e: Exception) { e.message ?: "Network error while syncing Caller lead." }
     }
+    fun updateOwnPassword(context: Context, newPassword: String): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null) ?: return "Session expired. Sign in again."
+            val userId = prefs.getString("user_id", null) ?: return "Signed-in user is missing. Sign in again."
+            if (prefs.getString("crm_role", "") != "Caller") return "Only the signed-in Caller can update this password."
+            if (newPassword.length < 8) return "Password must contain at least 8 characters."
+            val (status, response) = request("/auth/v1/user", "PUT", access, JSONObject().put("password", newPassword).toString())
+            if (status !in 200..299) {
+                val json = JSONObject(response.ifBlank { "{}" })
+                json.optString("msg").ifBlank { json.optString("message").ifBlank { json.optString("error_description").ifBlank { "Password update failed ($status)." } } }
+            } else {
+                val updated = JSONObject(response.ifBlank { "{}" })
+                if (updated.optString("id").isNotBlank() && updated.optString("id") != userId) "Password response user did not match the signed-in account." else null
+            }
+        } catch (e: Exception) { e.message ?: "Network error while updating password." }
+    }
+
     fun signOut(context: Context) {
         val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
         val token = prefs.getString("access_token", null)
