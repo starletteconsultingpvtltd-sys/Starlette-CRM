@@ -1706,7 +1706,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
   matchesSearch&&(auditCategory=="All activity"||category==auditCategory)
  }
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Admin Activity Log",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));TextButton(onClick={confirmClearAudit=true},enabled=audit.isNotEmpty()){Text("Clear log")}}}
- item{Text("Latest 200 important actions recorded on this device.",fontSize=12.sp,color=muted)}
+ item{Text("Latest 200 activity entries are stored locally on this device; they are not yet shared across staff devices.",fontSize=12.sp,color=muted)}
  item{OutlinedTextField(value=auditSearch,onValueChange={auditSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search action or date")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(auditSearch.isNotBlank())IconButton(onClick={auditSearch=""}){Icon(Icons.Default.Close,"Clear search")}else null})}
  item{Box{OutlinedButton(onClick={auditCategoryExpanded=true},modifier=Modifier.fillMaxWidth()){Text("Category: "+auditCategory);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=auditCategoryExpanded,onDismissRequest={auditCategoryExpanded=false}){activityCategories.forEach{option->DropdownMenuItem(text={Text(option)},onClick={auditCategory=option;auditCategoryExpanded=false})}}}}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredAudit.size} of ${audit.size} activities",fontSize=11.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={auditSearch="";auditCategory="All activity"}){Text("Clear filters")}}}
@@ -1716,7 +1716,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  }
  "Updates"->{
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team Announcements",fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f));Button(onClick={showNotice=true}){Text("+ New")}}}
- item{Text("Announcements are saved on this device. They will appear in Team Lead and Caller panels when those panels are enabled.",fontSize=12.sp,color=muted)}
+ item{Text("Announcements are currently saved on this device only and are not delivered to other staff devices yet.",fontSize=12.sp,color=muted)}
  if(notices.isEmpty())item{Text("No announcements yet. Publish your first team update.",color=muted)}
  items(notices){noticeItem->Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text(noticeItem.title,fontWeight=FontWeight.SemiBold,color=ink,modifier=Modifier.weight(1f));TextButton(onClick={notices=notices.filterNot{it.id==noticeItem.id};saveNotices(c,notices);record("Deleted announcement: ${noticeItem.title}")}){Text("Delete",color=Color(0xFFD45B68))}};Text(noticeItem.message,color=muted,fontSize=13.sp);Text(noticeItem.audience+" • "+noticeItem.createdAt,fontSize=10.sp,color=violet)}}}
  }
@@ -1851,7 +1851,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  c.startActivity(Intent.createChooser(send,"Share team lead performance CSV"))
  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export Team Lead Performance CSV")}}
  item{Button(onClick={val csv=buildLeadReportCsv(reportLeads,users);val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Starlette CRM Lead Report");putExtra(Intent.EXTRA_TEXT,csv)};c.startActivity(Intent.createChooser(send,"Share lead report"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Spacer(Modifier.width(8.dp));Text("Export / Share Lead CSV")}}
- item{Text("Report data is based on leads currently saved on this device. Calling time, attendance and caller productivity reports will be added with those tracking features.",fontSize=11.sp,color=muted)}
+ item{Text("These reports use leads saved on this device only. Cross-device lead sync, call-time tracking and attendance-based productivity reporting are not connected yet.",fontSize=11.sp,color=muted)}
  }
  }
  }
@@ -1937,7 +1937,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
 }
  if(projectTarget!=null)AssignProjectDialog(projectTarget!!,users,{projectTarget=null}){leadId->val assignedProject=projectTarget!!.name;projects=projects.map{if(it.name==assignedProject)it.copy(leadId=leadId)else it};saveProjects(c,projects);record("Assigned project ${assignedProject} to Team Lead ${users.firstOrNull{it.id==leadId}?.name?:leadId}");projectTarget=null;notice="Project assigned to Team Lead."}
  if(showBulkTargetDialog)AlertDialog(onDismissRequest={showBulkTargetDialog=false},title={Text("Set monthly target for active callers")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("This applies one monthly conversion target to all currently active Caller accounts. Existing targets will be replaced.",fontSize=12.sp,color=muted);OutlinedTextField(value=bulkTargetInput,onValueChange={bulkTargetInput=it.filter{ch->ch.isDigit()}.take(5)},label={Text("Monthly conversion target")},singleLine=true,modifier=Modifier.fillMaxWidth());Text("${users.count{it.role=="Caller"&&it.active}} active callers will be updated.",fontSize=11.sp,color=muted)}},confirmButton={Button(enabled=(bulkTargetInput.toIntOrNull()?:0)>0,onClick={val target=bulkTargetInput.toInt();val changed=users.map{if(it.role=="Caller"&&it.active)it.copy(target=target)else it};change(changed);record("Bulk monthly conversion target set to $target for ${users.count{it.role=="Caller"&&it.active}} active callers");showBulkTargetDialog=false;notice="Monthly target $target applied to ${users.count{it.role=="Caller"&&it.active}} active callers."}){Text("Apply target")}},dismissButton={TextButton(onClick={showBulkTargetDialog=false}){Text("Cancel")}})
- if(targetEdit!=null)CallerTargetDialog(targetEdit!!,{targetEdit=null}){target->change(users.map{if(it.id==targetEdit!!.id)it.copy(target=target)else it});record("Updated caller target: ${targetEdit!!.name} = ${target}");targetEdit=null;notice="Caller target saved."}
+ if(targetEdit!=null)CallerTargetDialog(targetEdit!!,{targetEdit=null}){target->val edited=targetEdit!!;profileSaving=true;Thread{val error=SupabaseAuth.updateProfile(c,edited.id,edited.name,edited.active,edited.permissions,target);android.os.Handler(android.os.Looper.getMainLooper()).post{profileSaving=false;if(error==null){change(users.map{if(it.id==edited.id)it.copy(target=target)else it});record("Updated caller target in Supabase: ${edited.name} = ${target}");notice="Caller target saved to Supabase."}else notice="Caller target update failed: $error";targetEdit=null}}.start()}
  if(showTeamCreate)CreateTeamDialog(users,projects,{showTeamCreate=false}){name,leadId,projectName->val t=Team("TEAM-"+System.currentTimeMillis().toString(),name,leadId,projectName);teams=teams+t;saveTeams(c,teams);record("Created team "+name+" under "+leadId);showTeamCreate=false;notice="Team created successfully."}
   if(selectedTeamForCaller!=null)AssignCallerToTeamDialog(selectedTeamForCaller!!,users,assignments,{selectedTeamForCaller=null}){caller->val t=selectedTeamForCaller!!;assignments=assignments.filterNot{it.userId==caller.id}+Assignment(caller.id,t.leadId,t.projectName,t.id);saveAssignments(c,assignments);record("Assigned "+caller.name+" to "+t.name);selectedTeamForCaller=null;notice=caller.name+" added to "+t.name+"."}
   if(callerTarget!=null)AssignCallerDialog(callerTarget!!,users,projects,assignments.firstOrNull{it.userId==callerTarget!!.id},{callerTarget=null}){a->assignments=assignments.filterNot{it.userId==a.userId}+a;saveAssignments(c,assignments);record("Assigned caller ${callerTarget!!.name} to project ${a.projectName} under Team Lead ${users.firstOrNull{it.id==a.leadId}?.name?:a.leadId}");callerTarget=null;notice="Caller assigned to Team Lead and project."}
@@ -2286,7 +2286,7 @@ private fun AttendanceOverview(c:Context,users:List<User>){
                 }
                 Divider(color=lavender)
             }
-            Text("Attendance records are stored locally on this device. Remote staff devices are not synced.",fontSize=10.sp,color=muted)
+            Text("Attendance is stored on this device only; it is not yet synced with remote staff devices or the Admin dashboard.",fontSize=10.sp,color=muted)
         }
     }
 }
