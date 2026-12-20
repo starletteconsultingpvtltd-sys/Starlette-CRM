@@ -340,7 +340,6 @@ internal object SupabaseAuth {
                 localProjects.put(JSONObject().put("name", projectName).put("client", row.optString("client"))
                     .put("status", row.optString("status", "Active")).put("leadId", projectId))
             }
-            context.getSharedPreferences("crm", Context.MODE_PRIVATE).edit().putString("projects", localProjects.toString()).apply()
             val (assignmentStatus, assignmentBody) = request("/rest/v1/assignments?select=lead_id,project_id,team_id&caller_id=eq.${caller.id}", "GET", access)
             if (assignmentStatus !in 200..299) return null to "Assignment refresh failed ($assignmentStatus)."
             val localAssignments = JSONArray()
@@ -350,7 +349,6 @@ internal object SupabaseAuth {
                 val projectName = projectNames[row.optString("project_id")] ?: continue
                 localAssignments.put(JSONObject().put("userId", caller.id).put("leadId", row.optString("lead_id")).put("projectName", projectName).put("teamId", row.optString("team_id")))
             }
-            context.getSharedPreferences("crm", Context.MODE_PRIVATE).edit().putString("assignments", localAssignments.toString()).apply()
             val (leadStatus, leadBody) = request("/rest/v1/leads?select=id,client_id,name,phone,project_id,notes,status,assigned_to,callback_at,converted_at&assigned_to=eq.${caller.id}&order=created_at.desc", "GET", access)
             if (leadStatus !in 200..299) return null to "Assigned leads refresh failed ($leadStatus)."
             val rows = JSONArray(leadBody)
@@ -361,6 +359,11 @@ internal object SupabaseAuth {
                 val stableId = row.optString("client_id").takeIf { it.isNotBlank() } ?: row.optString("id")
                 result.add(CrmLead(stableId, row.optString("name"), row.optString("phone"), projectName, row.optString("notes"), row.optString("status", "New"), row.optString("assigned_to"), row.optString("callback_at"), row.optString("converted_at")))
             }
+            // Commit the refreshed workspace only after all three cloud reads succeed.
+            context.getSharedPreferences("crm", Context.MODE_PRIVATE).edit()
+                .putString("projects", localProjects.toString())
+                .putString("assignments", localAssignments.toString())
+                .apply()
             result to null
         } catch (e: Exception) { null to (e.message ?: "Network error while refreshing assigned leads.") }
     }
