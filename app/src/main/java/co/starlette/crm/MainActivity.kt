@@ -1675,8 +1675,8 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  item{Box{OutlinedButton(onClick={leadQualityExpanded=true},modifier=Modifier.fillMaxWidth()){Text("Data quality: "+leadQualityFilter);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=leadQualityExpanded,onDismissRequest={leadQualityExpanded=false}){listOf("All records","Duplicates","Invalid phone","Incomplete").forEach{option->DropdownMenuItem(text={Text(option)},onClick={leadQualityFilter=option;leadQualityExpanded=false})}}}}
  item{Box{OutlinedButton(onClick={leadAssignmentExpanded=true},modifier=Modifier.fillMaxWidth()){Text("Assignment: "+leadAssignmentFilter);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=leadAssignmentExpanded,onDismissRequest={leadAssignmentExpanded=false}){listOf("All assignments","Assigned","Unassigned","Inactive / invalid caller").forEach{option->DropdownMenuItem(text={Text(option)},onClick={leadAssignmentFilter=option;leadAssignmentExpanded=false})}}}}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text("Showing ${filteredAdminLeads.size} of ${leads.size} leads",fontSize=12.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={leadSearch="";leadStatusFilter="All statuses";leadProjectFilter="All projects";leadAssignmentFilter="All assignments";leadQualityFilter="All records"}){Text("Clear filters")}}}
- item{Row(verticalAlignment=Alignment.CenterVertically){Text("${selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet()).size} selected",fontSize=12.sp,color=violet,modifier=Modifier.weight(1f));TextButton(onClick={selectedLeadIds=if(filteredAdminLeads.isNotEmpty()&&filteredAdminLeads.all{it.id in selectedLeadIds})selectedLeadIds-filteredAdminLeads.map{it.id}.toSet() else selectedLeadIds+filteredAdminLeads.map{it.id}}){Text("Select all filtered")};TextButton(onClick={selectedLeadIds=emptySet()}){Text("Clear")}}}
- if(selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet()).isNotEmpty())item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={showBulkLeadActions=true},modifier=Modifier.weight(1f)){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("Bulk actions (${selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet()).size})",fontSize=11.sp)};OutlinedButton(onClick={confirmBulkDelete=true},modifier=Modifier.weight(1f)){Icon(Icons.Default.Delete,null);Spacer(Modifier.width(6.dp));Text("Delete selected",fontSize=11.sp,color=Color(0xFFD45B68))}}}
+ item{Row(verticalAlignment=Alignment.CenterVertically){Text("${leads.count{it.id in selectedLeadIds}} selected",fontSize=12.sp,color=violet,modifier=Modifier.weight(1f));TextButton(onClick={selectedLeadIds=if(filteredAdminLeads.isNotEmpty()&&filteredAdminLeads.all{it.id in selectedLeadIds})selectedLeadIds-filteredAdminLeads.map{it.id}.toSet() else selectedLeadIds+filteredAdminLeads.map{it.id}}){Text("Select all filtered")};TextButton(onClick={selectedLeadIds=emptySet()}){Text("Clear")}}}
+ if(selectedLeadIds.intersect(leads.map{it.id}.toSet()).isNotEmpty())item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={showBulkLeadActions=true},modifier=Modifier.weight(1f)){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("Bulk actions (${leads.count{it.id in selectedLeadIds}})",fontSize=11.sp)};OutlinedButton(onClick={confirmBulkDelete=true},modifier=Modifier.weight(1f)){Icon(Icons.Default.Delete,null);Spacer(Modifier.width(6.dp));Text("Delete selected",fontSize=11.sp,color=Color(0xFFD45B68))}}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Stat("Filtered",filteredAdminLeads.size.toString(),Modifier.weight(1f));Stat("Unassigned",filteredAdminLeads.count{it.assignedTo.isBlank()}.toString(),Modifier.weight(1f));Stat("Assigned",filteredAdminLeads.count{it.assignedTo.isNotBlank()}.toString(),Modifier.weight(1f))}}
  item{Text("Lead Data Quality",fontSize=17.sp,fontWeight=FontWeight.Bold,color=ink)}
  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Duplicate groups",duplicateLeadGroups.size.toString(),Modifier.weight(1f));Stat("Invalid phones",invalidPhoneLeads.size.toString(),Modifier.weight(1f));Stat("Incomplete",incompleteLeads.size.toString(),Modifier.weight(1f))}}
@@ -1882,7 +1882,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
     title={Text("Delete ${selectedLeadIds.size} selected leads?")},
     text={Text("This permanently removes the selected lead records from this device. This action cannot be undone. Export a backup first if you may need these records later.")},
     confirmButton={TextButton(onClick={
-        val chosenIds=selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet())
+        val chosenIds=selectedLeadIds.intersect(leads.map{it.id}.toSet())
         val removedCount=leads.count{it.id in chosenIds}
         leads=leads.filterNot{it.id in chosenIds}
         saveLeads(c,leads)
@@ -1895,13 +1895,13 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
  )
  if(showBulkLeadActions) {
     BulkLeadActionsDialog(
-        count=selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet()).size,
+        count=leads.count{it.id in selectedLeadIds},
         users=users,
         enableDistribution=true,
         allowKeepAssignment=true,
         close={showBulkLeadActions=false},
         apply={callerId,status->
-            val chosenIds=selectedLeadIds.intersect(filteredAdminLeads.map{it.id}.toSet())
+            val chosenIds=selectedLeadIds.intersect(leads.map{it.id}.toSet())
             val distributeEvenly=callerId=="__DISTRIBUTE__"
             val eligibleByProject=chosenIds.mapNotNull{id->leads.firstOrNull{it.id==id}?.projectName}.distinct().associateWith{projectName->
                 assignments.filter{it.projectName==projectName}.mapNotNull{a->users.firstOrNull{it.id==a.userId&&it.role=="Caller"&&it.active}}.distinctBy{it.id}
