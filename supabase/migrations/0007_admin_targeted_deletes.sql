@@ -13,7 +13,7 @@ begin
   if auth.uid() is null or not public.is_crm_admin() then
     raise exception 'Only an active CRM Admin can delete CRM records.';
   end if;
-  if p_kind not in ('project','team','lead') then
+  if p_kind is null or p_kind not in ('project','team','lead') then
     raise exception 'Unsupported CRM record type.';
   end if;
   if p_keys is null or cardinality(p_keys) = 0 then
@@ -34,7 +34,16 @@ begin
     -- assignment remains intact.
     delete from public.teams where legacy_key = any(p_keys);
   elsif p_kind = 'project' then
-    -- Project foreign keys cascade through teams, leads and assignments.
+    -- Local UI checks for leads, but enforce the same rule against cloud state:
+    -- never let a stale local snapshot cascade-delete remote leads.
+    if exists (
+      select 1 from public.leads l
+      join public.projects p on p.id = l.project_id
+      where p.legacy_key = any(array(select 'project:' || k from unnest(p_keys) k))
+    ) then
+      raise exception 'Project still has cloud leads. Remove or reassign those leads before deleting the project.';
+    end if;
+    -- With no cloud leads, project FKs safely cascade through its teams and assignments.
     delete from public.projects where legacy_key = any(
       array(select 'project:' || k from unnest(p_keys) k)
     );
