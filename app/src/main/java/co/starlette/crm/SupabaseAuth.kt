@@ -379,6 +379,124 @@ internal object SupabaseAuth {
             null
         } catch (e: Exception) { e.message ?: "Network error while syncing lead." }
     }
+    fun downloadTeamLeadWorkspace(context: Context, teamLead: User): Pair<TeamLeadWorkspace?, String?> {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            if (prefs.getString("crm_role", "") != "Team Lead" || prefs.getString("user_id", "") != teamLead.id) {
+                return null to "Only the signed-in Team Lead can refresh this workspace."
+            }
+            val access = prefs.getString("access_token", null) ?: return null to "Session expired. Sign in again."
+            val (projectStatus, projectBody) = request(
+                "/rest/v1/projects?select=id,name,client,status&owner_team_lead_id=eq.${teamLead.id}&order=name.asc",
+                "GET", access
+            )
+            if (projectStatus !in 200..299) return null to "Project refresh failed ($projectStatus): $projectBody"
+            val projectRows = JSONArray(projectBody)
+            val projectById = linkedMapOf<String, Project>()
+            val projectNameById = linkedMapOf<String, String>()
+            for (i in 0 until projectRows.length()) {
+                val row = projectRows.getJSONObject(i)
+                val id = row.optString("id")
+                val name = row.optString("name")
+                if (id.isBlank() || name.isBlank() || projectNameById.values.any { it.equals(name, true) }) {
+                    return null to "Cloud returned a missing or duplicate project mapping."
+                }
+                projectById[id] = Project(name, row.optString("client"), row.optString("status", "Active"), teamLead.id)
+                projectNameById[id] = name
+            }
+            val (teamStatus, teamBody) = request(
+                "/rest/v1/teams?select=id,name,project_id&team_lead_id=eq.${teamLead.id}",
+                "GET", access
+            )
+            if (teamStatus !in 200..299) return null to "Team refresh failed ($teamStatus): $teamBody"
+            val teamRows = JSONArray(teamBody)
+            val teamById = linkedMapOf<String, Team>()
+            for (i in 0 until teamRows.length()) {
+                val row = teamRows.getJSONObject(i)
+                val id = row.optString("id")
+                val projectName = projectNameById[row.optString("project_id")]
+                    ?: return null to "A cloud Team belongs to a project outside this Team Lead workspace."
+                if (id.isBlank() || row.optString("name").isBlank() || teamById.containsKey(id)) {
+                    return null to "Cloud returned an invalid or duplicate Team mapping."
+                }
+                teamById[id] = Team(id, row.optString("name"), teamLead.id, projectName)
+            }
+            val (assignmentStatus, assignmentBody) = request(
+                "/rest/v1/assignments?select=caller_id,project_id,team_id&team_lead_id=eq.${teamLead.id}",
+                "GET", access
+            )
+            if (assignmentStatus !in 200..299) return null to "Caller allocation refresh failed ($assignmentStatus): $assignmentBody"
+            val assignmentRows = JSONArray(assignmentBody)
+            val callerIds = linkedSetOf<String>()
+            val assignmentKeys = linkedSetOf<String>()
+            val assignments = mutableListOf<Assignment>()
+            for (i in 0 until assignmentRows.length()) {
+                val row = assignmentRows.getJSONObject(i)
+                val callerId = row.optString("caller_id")
+                val projectName = projectNameById[row.optString("project_id")]
+                    ?: return null to "A Caller allocation belongs to a project outside this Team Lead workspace."
+                val teamId = row.optString("team_id")
+                if (callerId.isBlank() || (teamId.isNotBlank() && teamById[teamId]?.projectName != projectName)) {
+                    return null to "Cloud returned an invalid Caller/team allocation."
+                }
+                callerIds.add(callerId)
+                val key = "$callerId|$projectName|$teamId"
+                if (assignmentKeys.add(key)) assignments.add(Assignment(callerId, teamLead.id, projectName, teamId))
+            }
+            val callers = mutableListOf<User>()
+            if (callerIds.isNotEmpty()) {
+                val filter = callerIds.joinToString(",")
+                val (profileStatus, profileBody) = request(
+                    "/rest/v1/profiles?select=id,full_name,role,active,target,permissions&id=in.($filter)",
+                    "GET", access
+                )
+                if (profileStatus !in 200..299) return null to "Caller profile refresh failed ($profileStatus): $profileBody. Apply migration 0012 first."
+                val profileRows = JSONArray(profileBody)
+                val profileIds = linkedSetOf<String>()
+                for (i in 0 until profileRows.length()) {
+                    val row = profileRows.getJSONObject(i)
+                    val id = row.optString("id")
+                    if (id !in callerIds || row.optString("role") != "Caller" || id in profileIds) {
+                        return null to "Cloud returned an invalid or duplicate Caller profile."
+                    }
+                    profileIds.add(id)
+                    val permissionRows = row.optJSONArray("permissions") ?: JSONArray()
+                    callers.add(User(id, row.optString("full_name"), "Caller", "", row.optBoolean("active", true),
+                        (0 until permissionRows.length()).map { permissionRows.optString(it) }.filter { it.isNotBlank() }.toSet(),
+                        row.optInt("target", 0)))
+                }
+                if (profileIds != callerIds) return null to "Some assigned Caller profiles are hidden by database access rules. Apply migration 0012."
+            }
+            val leads = mutableListOf<CrmLead>()
+            for ((projectId, project) in projectById) {
+                val encodedId = java.net.URLEncoder.encode(projectId, "UTF-8")
+                val (leadStatus, leadBody) = request(
+                    "/rest/v1/leads?select=id,client_id,name,phone,notes,status,assigned_to,callback_at,converted_at&project_id=eq.$encodedId&order=created_at.desc",
+                    "GET", access
+                )
+                if (leadStatus !in 200..299) return null to "Lead refresh failed for ${project.name} ($leadStatus): $leadBody"
+                val rows = JSONArray(leadBody)
+                for (j in 0 until rows.length()) {
+                    val row = rows.getJSONObject(j)
+                    val stableId = row.optString("client_id").takeIf { it.isNotBlank() } ?: row.optString("id")
+                    if (stableId.isBlank()) return null to "A cloud lead is missing its stable ID."
+                    val assignedTo = row.optString("assigned_to")
+                    if (assignedTo.isNotBlank() && assignedTo !in callerIds) {
+                        return null to "A project lead is assigned to a Caller outside the Team Lead allocation list."
+                    }
+                    leads.add(CrmLead(stableId, row.optString("name"), row.optString("phone"), project.name,
+                        row.optString("notes"), row.optString("status", "New"), assignedTo,
+                        row.optString("callback_at"), row.optString("converted_at")))
+                }
+            }
+            val duplicateLeadIds = leads.groupBy { it.id }.filterValues { it.size > 1 }.keys
+            if (duplicateLeadIds.isNotEmpty()) return null to "Duplicate cloud lead mappings found (${duplicateLeadIds.size})."
+            TeamLeadWorkspace(projectById.values.toList(), teamById.values.toList(), assignments, callers, leads) to null
+        } catch (e: Exception) {
+            null to (e.message ?: "Network error while refreshing Team Lead workspace.")
+        }
+    }
+
     fun downloadTeamLeadProjectLeads(context: Context, teamLead: User): Pair<List<CrmLead>?, String?> {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)

@@ -36,6 +36,7 @@ data class Project(val name:String,val client:String,val status:String="Active",
 data class Team(val id:String,val name:String,val leadId:String,val projectName:String)
 data class Assignment(val userId:String,val leadId:String,val projectName:String,val teamId:String="")
 data class CrmLead(val id:String,val name:String,val phone:String,val projectName:String,val notes:String="",val status:String="New",val assignedTo:String="",val callbackAt:String="",val convertedAt:String="")
+data class TeamLeadWorkspace(val projects:List<Project>,val teams:List<Team>,val assignments:List<Assignment>,val callers:List<User>,val leads:List<CrmLead>)
 data class TeamNotice(val id:String,val title:String,val message:String,val createdAt:String,val audience:String="All")
 data class AuditEntry(val id:String,val action:String,val createdAt:String)
 data class AttendanceEntry(val userId:String,val name:String,val role:String,val date:String,val checkIn:Long,val checkOut:Long=0L,val breakStart:Long=0L,val breakMs:Long=0L)
@@ -482,15 +483,12 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                     val currentLeads = loadLeads(c)
                     val localCallerLeads = currentLeads.filter { it.assignedTo == me.id }
                     val cloudCallerIds = cloudLeads.map { it.id }.toSet()
-                    // Keep local edits only while the lead is still assigned to this Caller in cloud.
-                    // Revoked/reassigned leads must disappear from the Caller workspace on refresh.
-                    val retainedLocalLeads = localCallerLeads.filter { it.id in cloudCallerIds }
-                    val retainedIds = retainedLocalLeads.map { it.id }.toSet()
-                    val newCloudLeads = cloudLeads.filterNot { it.id in retainedIds }
+                    // Cloud is authoritative for Caller assignment and lead state.
+                    // Preserve other users' local leads, but replace this Caller's scope atomically.
                     val localOnly = currentLeads.filterNot { it.assignedTo == me.id }
-                    saveLeads(c, localOnly + retainedLocalLeads + newCloudLeads)
                     val revokedCount = localCallerLeads.count { it.id !in cloudCallerIds }
-                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned • ${newCloudLeads.size} new • ${revokedCount} removed"
+                    saveLeads(c, localOnly + cloudLeads)
+                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned • ${revokedCount} removed/reassigned"
                     refresh++
                 } else {
                     callerSyncNotice = "Cloud refresh issue • ${error ?: "Please try again."}"
@@ -921,6 +919,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
     var leadSyncNotice by remember{mutableStateOf("")}
+    var workspaceRefreshing by remember{mutableStateOf(false)}
     var selectedTargetCaller by remember{mutableStateOf<User?>(null)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
@@ -930,6 +929,33 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     var callbackFilterExpanded by remember{mutableStateOf(false)}
     var selectedCallbackTiming by remember{mutableStateOf("All dates")}
     var callbackTimingExpanded by remember{mutableStateOf(false)}
+    fun refreshTeamLeadWorkspace() {
+        if (workspaceRefreshing) return
+        workspaceRefreshing = true
+        leadSyncNotice = "Refreshing projects, teams, Caller allocations and leads…"
+        Thread {
+            val (workspace, error) = SupabaseAuth.downloadTeamLeadWorkspace(c, me)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                workspaceRefreshing = false
+                if (workspace == null) {
+                    leadSyncNotice = "Cloud sync failed: ${error ?: "No workspace data returned."}"
+                } else {
+                    val oldOwnedNames = loadProjects(c).filter { it.leadId == me.id }.map { it.name }.toSet()
+                    val newOwnedNames = workspace.projects.map { it.name }.toSet()
+                    val allOwnedNames = oldOwnedNames + newOwnedNames
+                    saveProjects(c, loadProjects(c).filterNot { it.leadId == me.id } + workspace.projects)
+                    saveTeams(c, loadTeams(c).filterNot { it.leadId == me.id } + workspace.teams)
+                    saveAssignments(c, loadAssignments(c).filterNot { it.leadId == me.id } + workspace.assignments)
+                    saveLeads(c, loadLeads(c).filterNot { it.projectName in allOwnedNames } + workspace.leads)
+                    val mergedUsers = (users.filterNot { old -> workspace.callers.any { it.id == old.id } } + workspace.callers)
+                    updateUsers(mergedUsers)
+                    refresh++
+                    leadSyncNotice = "Cloud sync complete • ${workspace.projects.size} projects • ${workspace.teams.size} teams • ${workspace.callers.size} callers • ${workspace.leads.size} leads."
+                }
+            }
+        }.start()
+    }
+    LaunchedEffect(me.id) { refreshTeamLeadWorkspace() }
     val canViewPerformance=me.permissions.isEmpty()||"View team performance" in me.permissions
     val canViewFollowUps=me.permissions.isEmpty()||"View follow-ups" in me.permissions
     val canReassignLeads=me.permissions.isEmpty()||"Reassign leads" in me.permissions||"Assign leads" in me.permissions
@@ -1025,23 +1051,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     Text("TEAM LEAD WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                 }
                 TextButton(onClick={refresh++}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
-                TextButton(onClick={
-                    leadSyncNotice = "Refreshing project leads from cloud…"
-                    Thread {
-                        val (cloudLeads, cloudError) = SupabaseAuth.downloadTeamLeadProjectLeads(c, me)
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if (cloudError == null && cloudLeads != null) {
-                                val ownedNames = loadProjects(c).filter { it.leadId == me.id }.map { it.name }.toSet()
-                                val existing = loadLeads(c).filterNot { it.projectName in ownedNames }
-                                saveLeads(c, existing + cloudLeads)
-                                refresh++
-                                leadSyncNotice = "Cloud refresh complete • ${cloudLeads.size} project lead(s) loaded."
-                            } else {
-                                leadSyncNotice = "Cloud refresh failed: ${cloudError ?: "No lead data returned."}"
-                            }
-                        }
-                    }.start()
-                }){Icon(Icons.Default.CloudDownload,null);Text("Cloud sync")}
+                TextButton(onClick={refreshTeamLeadWorkspace()}){Icon(Icons.Default.CloudDownload,null);Text(if(workspaceRefreshing)"Syncing…" else "Cloud sync")}
                 TextButton(onClick=logout){Text("Logout")}
             }
             Spacer(Modifier.height(8.dp))
