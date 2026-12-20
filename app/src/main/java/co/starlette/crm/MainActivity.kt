@@ -432,10 +432,15 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     var showCallerBulkStatus by remember{mutableStateOf(false)}
     var showPasswordChange by remember{mutableStateOf(false)}
     var callerSyncNotice by remember{mutableStateOf("")}
+    var callerRefreshing by remember{mutableStateOf(false)}
     fun refreshCallerCloud() {
+        if (callerRefreshing) return
+        callerRefreshing = true
+        callerSyncNotice = "Refreshing assigned leads…"
         Thread {
             val (cloudLeads, error) = SupabaseAuth.downloadCallerAssignedLeads(c, me)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                callerRefreshing = false
                 if (cloudLeads != null) {
                     val localOnly = loadLeads(c).filterNot { it.assignedTo == me.id }
                     saveLeads(c, localOnly + cloudLeads)
@@ -484,7 +489,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                     Text("STARLETTE",fontSize=21.sp,fontWeight=FontWeight.ExtraBold,color=ink)
                     Text("CALLER WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                 }
-                TextButton(onClick={refreshCallerCloud()}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
+                TextButton(enabled=!callerRefreshing,onClick={refreshCallerCloud()}){Icon(Icons.Default.Refresh,null);Text(if(callerRefreshing)"Refreshing…" else "Refresh")}
                 TextButton(onClick={showPasswordChange=true}){Text("Security")}
                 TextButton(onClick=logout){Text("Logout")}
             }
