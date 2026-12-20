@@ -25,6 +25,9 @@ internal object SupabaseAuth {
         if ((path.startsWith("/rest/v1/admin_data_snapshots") || path.startsWith("/rest/v1/leads") || path.startsWith("/rest/v1/assignments")) && method == "POST") {
             connection.setRequestProperty("Prefer", if (path.startsWith("/rest/v1/leads")) "resolution=merge-duplicates,return=representation" else "resolution=merge-duplicates,return=minimal")
         }
+        if (path.startsWith("/rest/v1/leads") && method == "PATCH") {
+            connection.setRequestProperty("Prefer", "return=representation")
+        }
         if (body != null) {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
@@ -427,11 +430,14 @@ internal object SupabaseAuth {
                 .put("callback_at", if (lead.callbackAt.isBlank()) JSONObject.NULL else lead.callbackAt)
                 .put("converted_at", if (lead.convertedAt.isBlank()) JSONObject.NULL else lead.convertedAt)
             val serverId = row.optString("id")
-            val (status, body) = request("/rest/v1/leads?id=eq.$serverId", "PATCH", access, payload.toString())
+            // Re-check assignment in the UPDATE itself to close the lookup/update race:
+            // if Admin/Team Lead reassigns the lead after lookup, this PATCH must not write it.
+            val (status, body) = request("/rest/v1/leads?id=eq.$serverId&assigned_to=eq.${caller.id}", "PATCH", access, payload.toString())
             if (status !in 200..299) {
                 val error = JSONObject(body.ifBlank { "{}" })
                 return error.optString("message").ifBlank { error.optString("details").ifBlank { "Cloud update failed ($status)." } }
             }
+            if (JSONArray(body).length() == 0) return "Lead assignment changed before the update. Refresh your assigned leads."
             null
         } catch (e: Exception) { e.message ?: "Network error while syncing Caller lead." }
     }
