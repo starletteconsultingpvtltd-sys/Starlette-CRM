@@ -161,6 +161,33 @@ internal object SupabaseAuth {
     }
 
 
+    fun adminResetPassword(context: Context, userId: String, newPassword: String): String? {
+        return adminAccountAction(context, "admin-reset-password", JSONObject()
+            .put("user_id", userId).put("password", newPassword))
+    }
+
+    fun adminDeleteUser(context: Context, userId: String): String? {
+        return adminAccountAction(context, "admin-delete-user", JSONObject().put("user_id", userId))
+    }
+
+    private fun adminAccountAction(context: Context, function: String, body: JSONObject): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null)
+                ?: return "Admin session expired. Sign in again."
+            if (prefs.getString("crm_role", "") != "Admin") return "Only Admin can manage accounts."
+            val (status, response) = request("/functions/v1/$function", "POST", access, body.toString())
+            if (status !in 200..299) {
+                val json = JSONObject(response.ifBlank { "{}" })
+                json.optString("error").ifBlank {
+                    json.optString("message").ifBlank { "Account action failed ($status)." }
+                }
+            } else null
+        } catch (e: Exception) {
+            e.message ?: "Network error while contacting the account service."
+        }
+    }
+
     fun importLegacySnapshot(context: Context, snapshotJson: String): Pair<String?, String?> {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
