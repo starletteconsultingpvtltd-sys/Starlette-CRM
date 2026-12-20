@@ -1270,15 +1270,11 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         close={showBulkFollowUpActions=false},
         apply={callerId,status->
             val chosenIds=selectedFollowUpLeadIds.intersect(searchedFollowUpLeads.map{it.id}.toSet())
-            val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{lead->
-                if(lead.id in chosenIds){
-                    val changed=if(status=="No change")lead else withLeadStatus(lead,status,"")
-                    changed.copy(assignedTo=callerId)
-                }else lead
-            })
-            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
-            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"BULK FOLLOW-UP UPDATE • ${chosenIds.size} leads • caller ${callerId.ifBlank{"Unassigned"}} • status $status",stamp))+loadAudit(c))
+            val changes=loadLeads(c).filter{it.id in chosenIds}.map{lead->
+                val changed=if(status=="No change")lead else withLeadStatus(lead,status,"")
+                changed.copy(assignedTo=callerId) to callerId
+            }
+            persistTeamLeadChanges(changes,"BULK FOLLOW-UP UPDATE • caller ${callerId.ifBlank{"Unassigned"}} • status $status")
             selectedFollowUpLeadIds=emptySet()
             showBulkFollowUpActions=false
             refresh++
@@ -1293,34 +1289,25 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     }
     selectedStatusLead?.let{lead->
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
-            val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id)withLeadStatus(it,status,callbackAt)else it})
-            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
-            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"TEAM LEAD STATUS UPDATE • ${lead.name} • $status${if(callbackAt.isNotBlank())" • $callbackAt" else ""} • ${me.name}",stamp))+loadAudit(c))
+            val updated=withLeadStatus(lead,status,callbackAt)
+            persistTeamLeadChanges(listOf(updated to updated.assignedTo),"TEAM LEAD STATUS UPDATE • ${lead.name} • $status")
             selectedStatusLead=null
-            refresh++
         }
     }
     selectedNotesLead?.let{lead->
         LeadNotesDialog(lead,{selectedNotesLead=null}){notes->
-            val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(notes=notes)else it})
-            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
-            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"TEAM LEAD NOTES UPDATED • ${lead.name} • ${me.name}",stamp))+loadAudit(c))
+            val updated=lead.copy(notes=notes)
+            persistTeamLeadChanges(listOf(updated to updated.assignedTo),"TEAM LEAD NOTES UPDATED • ${lead.name}")
             selectedNotesLead=null
-            refresh++
         }
     }
     selectedReassignLead?.let{lead->
         val eligibleCallers=team.filter{caller->assignments.any{it.userId==caller.id && it.projectName==lead.projectName}}
         ReassignLeadDialog(lead,eligibleCallers,{selectedReassignLead=null}){callerId->
-            val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id)it.copy(assignedTo=callerId)else it})
-            val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
+            val updated=lead.copy(assignedTo=callerId)
             val newCaller=team.firstOrNull{it.id==callerId}?.name ?: "Unassigned"
-            saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"LEAD REASSIGNED • ${lead.name} • $newCaller • ${me.name}",stamp))+loadAudit(c))
+            persistTeamLeadChanges(listOf(updated to callerId),"LEAD REASSIGNED • ${lead.name} • $newCaller")
             selectedReassignLead=null
-            refresh++
         }
     }
     if(showPasswordChange) AccountPasswordDialog(me,{showPasswordChange=false}){newPassword->
