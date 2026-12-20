@@ -1,0 +1,48 @@
+-- Admin-only targeted deletes for records removed from the Android CRM.
+-- Never reconcile by absence from a snapshot: callers must provide exact source IDs.
+create or replace function public.admin_delete_legacy_records(p_kind text, p_keys text[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  removed integer := 0;
+  key_count integer := 0;
+begin
+  if auth.uid() is null or not public.is_crm_admin() then
+    raise exception 'Only an active CRM Admin can delete CRM records.';
+  end if;
+  if p_kind not in ('project','team','lead') then
+    raise exception 'Unsupported CRM record type.';
+  end if;
+  if p_keys is null or cardinality(p_keys) = 0 then
+    return jsonb_build_object('kind',p_kind,'deleted',0);
+  end if;
+  if cardinality(p_keys) > 500 or exists (
+    select 1 from unnest(p_keys) k where k is null or btrim(k) = ''
+  ) then
+    raise exception 'Invalid or excessive CRM delete key list.';
+  end if;
+  select count(distinct k) into key_count from unnest(p_keys) k;
+
+  if p_kind = 'lead' then
+    delete from public.leads
+    where legacy_key = any(p_keys) or client_id = any(p_keys);
+  elsif p_kind = 'team' then
+    -- Assignment.team_id uses ON DELETE SET NULL; the caller's project-level
+    -- assignment remains intact.
+    delete from public.teams where legacy_key = any(p_keys);
+  elsif p_kind = 'project' then
+    -- Project foreign keys cascade through teams, leads and assignments.
+    delete from public.projects where legacy_key = any(
+      array(select 'project:' || k from unnest(p_keys) k)
+    );
+  end if;
+  get diagnostics removed = row_count;
+  return jsonb_build_object('kind',p_kind,'requested',key_count,'deleted',removed);
+end;
+$$;
+
+revoke all on function public.admin_delete_legacy_records(text,text[]) from public, anon;
+grant execute on function public.admin_delete_legacy_records(text,text[]) to authenticated;
