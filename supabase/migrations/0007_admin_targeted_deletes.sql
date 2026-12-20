@@ -45,7 +45,7 @@ begin
     end if;
     -- With no cloud leads, project FKs safely cascade through its teams and assignments.
     delete from public.projects where legacy_key = any(
-      array(select 'project:' || k from unnest(p_keys) k)
+      array(select 'project:' || x.key from unnest(p_keys) as x(key))
     );
   end if;
   get diagnostics removed = row_count;
