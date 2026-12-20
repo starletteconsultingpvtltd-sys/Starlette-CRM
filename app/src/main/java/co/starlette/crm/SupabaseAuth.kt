@@ -402,6 +402,12 @@ internal object SupabaseAuth {
                 val stableId = row.optString("client_id").takeIf { it.isNotBlank() } ?: row.optString("id")
                 result.add(CrmLead(stableId, row.optString("name"), row.optString("phone"), projectName, row.optString("notes"), row.optString("status", "New"), row.optString("assigned_to"), row.optString("callback_at"), row.optString("converted_at")))
             }
+            // Stable client IDs are the local identity used by the Caller workspace.
+            // Refuse an ambiguous refresh instead of rendering or editing duplicate mappings.
+            val duplicateIds = result.groupBy { it.id }.filterValues { it.size > 1 }.keys
+            if (duplicateIds.isNotEmpty()) {
+                return null to "Duplicate cloud lead IDs found (" + duplicateIds.size + "). Ask Admin to resolve the duplicate mapping before refreshing."
+            }
             // Return only Caller-owned lead data. Never replace shared projects or
             // Admin/Team Lead assignment records from a Caller-scoped refresh.
             result to null
