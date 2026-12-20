@@ -754,8 +754,14 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             val allLeads=loadLeads(c)
             val changed=allLeads.map{lead->if(lead.id in chosenIds&&lead.assignedTo==me.id)withLeadStatus(lead,status,lead.callbackAt)else lead}
             saveLeads(c,changed)
-            val syncErrors=changed.filter{it.id in chosenIds && it.assignedTo==me.id}.mapNotNull{SupabaseAuth.syncCallerLead(c,me,it)}
-            callerSyncNotice=if(syncErrors.isEmpty())"Cloud sync complete for ${chosenIds.size} lead updates." else "Saved locally; cloud sync issue: ${syncErrors.first()}"
+            val syncTargets=changed.filter{it.id in chosenIds && it.assignedTo==me.id}
+            callerSyncNotice="Saved locally • syncing ${syncTargets.size} lead updates to cloud…"
+            Thread {
+                val syncErrors=syncTargets.mapNotNull{SupabaseAuth.syncCallerLead(c,me,it)}
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    callerSyncNotice=if(syncErrors.isEmpty())"Cloud sync complete for ${syncTargets.size} lead updates." else "Saved locally; cloud sync issue: ${syncErrors.first()}"
+                }
+            }.start()
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER BULK STATUS UPDATE • ${chosenIds.size} leads • $status • ${me.name}",stamp))+loadAudit(c))
             selectedCallerLeadIds=emptySet()
@@ -769,7 +775,16 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             val changed=allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)withLeadStatus(it,status,callbackAt)else it}
             saveLeads(c,changed)
             val updated=changed.firstOrNull{it.id==lead.id && it.assignedTo==me.id}
-            callerSyncNotice=updated?.let{SupabaseAuth.syncCallerLead(c,me,it)?.let{"Saved locally; cloud sync issue: $it"} ?: "Cloud synced: ${lead.name} status."} ?: "Lead is no longer assigned to you."
+            if(updated==null) callerSyncNotice="Lead is no longer assigned to you."
+            else {
+                callerSyncNotice="Status saved locally • syncing to cloud…"
+                Thread {
+                    val error=SupabaseAuth.syncCallerLead(c,me,updated)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        callerSyncNotice=error?.let{"Saved locally; cloud sync issue: $it"} ?: "Cloud synced: ${lead.name} status."
+                    }
+                }.start()
+            }
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER STATUS UPDATE • ${lead.name} • $status${if(callbackAt.isNotBlank())" • $callbackAt" else ""} • ${me.name}",stamp))+loadAudit(c))
             selectedStatusLead=null
@@ -782,7 +797,16 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             val changed=allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(notes=notes)else it}
             saveLeads(c,changed)
             val updated=changed.firstOrNull{it.id==lead.id && it.assignedTo==me.id}
-            callerSyncNotice=updated?.let{SupabaseAuth.syncCallerLead(c,me,it)?.let{"Saved locally; cloud sync issue: $it"} ?: "Cloud synced: ${lead.name} notes."} ?: "Lead is no longer assigned to you."
+            if(updated==null) callerSyncNotice="Lead is no longer assigned to you."
+            else {
+                callerSyncNotice="Notes saved locally • syncing to cloud…"
+                Thread {
+                    val error=SupabaseAuth.syncCallerLead(c,me,updated)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        callerSyncNotice=error?.let{"Saved locally; cloud sync issue: $it"} ?: "Cloud synced: ${lead.name} notes."
+                    }
+                }.start()
+            }
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER NOTES UPDATED • ${lead.name} • ${me.name}",stamp))+loadAudit(c))
             selectedNotesLead=null
