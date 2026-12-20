@@ -20,11 +20,11 @@ begin
     return jsonb_build_object('kind',p_kind,'deleted',0);
   end if;
   if cardinality(p_keys) > 500 or exists (
-    select 1 from unnest(p_keys) k where k is null or btrim(k) = ''
+    select 1 from unnest(p_keys) as x(key) where x.key is null or btrim(x.key) = ''
   ) then
     raise exception 'Invalid or excessive CRM delete key list.';
   end if;
-  select count(distinct k) into key_count from unnest(p_keys) k;
+  select count(distinct x.key) into key_count from unnest(p_keys) as x(key);
 
   if p_kind = 'lead' then
     delete from public.leads
@@ -39,7 +39,7 @@ begin
     if exists (
       select 1 from public.leads l
       join public.projects p on p.id = l.project_id
-      where p.legacy_key = any(array(select 'project:' || k from unnest(p_keys) k))
+      where p.legacy_key = any(array(select 'project:' || x.key from unnest(p_keys) as x(key)))
     ) then
       raise exception 'Project still has cloud leads. Remove or reassign those leads before deleting the project.';
     end if;
