@@ -284,14 +284,32 @@ internal object SupabaseAuth {
                 .put("assigned_to", if (callerId.isBlank()) JSONObject.NULL else callerId)
                 .put("callback_at", if (lead.callbackAt.isBlank()) JSONObject.NULL else lead.callbackAt)
                 .put("converted_at", if (lead.convertedAt.isBlank()) JSONObject.NULL else lead.convertedAt)
-            val (leadStatus, leadBody) = request("/rest/v1/leads?on_conflict=client_id", "POST", access, JSONArray().put(payload).toString())
-            if (leadStatus !in 200..299) {
-                val error = JSONObject(leadBody.ifBlank { "{}" })
-                return error.optString("message").ifBlank { error.optString("details", "Lead sync failed ($leadStatus).") }
+            // Attach a unique matching legacy row before inserting, avoiding duplicates after Admin import.
+            val encodedName = java.net.URLEncoder.encode(lead.name, "UTF-8")
+            val encodedPhone = java.net.URLEncoder.encode(lead.phone, "UTF-8")
+            val (legacyStatus, legacyBody) = request(
+                "/rest/v1/leads?select=id&project_id=eq.$projectId&name=eq.$encodedName&phone=eq.$encodedPhone&client_id=is.null",
+                "GET", access
+            )
+            if (legacyStatus !in 200..299) return "Legacy lead lookup failed ($legacyStatus)."
+            val legacyRows = JSONArray(legacyBody)
+            val serverLeadId: String
+            if (legacyRows.length() > 1) {
+                return "Multiple matching legacy leads found for ${lead.name}. Resolve duplicates before syncing."
+            } else if (legacyRows.length() == 1) {
+                serverLeadId = legacyRows.getJSONObject(0).optString("id")
+                val (patchStatus, patchBody) = request("/rest/v1/leads?id=eq.$serverLeadId", "PATCH", access, payload.toString())
+                if (patchStatus !in 200..299) return "Could not link the existing lead ($patchStatus): $patchBody"
+            } else {
+                val (leadStatus, leadBody) = request("/rest/v1/leads?on_conflict=client_id", "POST", access, JSONArray().put(payload).toString())
+                if (leadStatus !in 200..299) {
+                    val error = JSONObject(leadBody.ifBlank { "{}" })
+                    return error.optString("message").ifBlank { error.optString("details", "Lead sync failed ($leadStatus).") }
+                }
+                val rows = JSONArray(leadBody)
+                if (rows.length() == 0) return "Supabase returned no lead ID after saving."
+                serverLeadId = rows.getJSONObject(0).optString("id")
             }
-            val rows = JSONArray(leadBody)
-            if (rows.length() == 0) return "Supabase returned no lead ID after saving."
-            val serverLeadId = rows.getJSONObject(0).optString("id")
             if (callerId.isBlank()) {
                 val (status, _) = request("/rest/v1/assignments?lead_id=eq.$serverLeadId", "DELETE", access)
                 if (status !in 200..299) return "Lead saved, but caller allocation could not be cleared ($status)."
