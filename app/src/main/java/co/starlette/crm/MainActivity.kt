@@ -1013,6 +1013,23 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                     Text("TEAM LEAD WORKSPACE",fontSize=10.sp,color=violet,fontWeight=FontWeight.Bold)
                 }
                 TextButton(onClick={refresh++}){Icon(Icons.Default.Refresh,null);Text("Refresh")}
+                TextButton(onClick={
+                    leadSyncNotice = "Refreshing project leads from cloud…"
+                    Thread {
+                        val (cloudLeads, cloudError) = SupabaseAuth.downloadTeamLeadProjectLeads(c, me)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            if (cloudError == null && cloudLeads != null) {
+                                val ownedNames = loadProjects(c).filter { it.leadId == me.id }.map { it.name }.toSet()
+                                val existing = loadLeads(c).filterNot { it.projectName in ownedNames }
+                                saveLeads(c, existing + cloudLeads)
+                                refresh++
+                                leadSyncNotice = "Cloud refresh complete • ${cloudLeads.size} project lead(s) loaded."
+                            } else {
+                                leadSyncNotice = "Cloud refresh failed: ${cloudError ?: "No lead data returned."}"
+                            }
+                        }
+                    }.start()
+                }){Icon(Icons.Default.CloudDownload,null);Text("Cloud sync")}
                 TextButton(onClick=logout){Text("Logout")}
             }
             Spacer(Modifier.height(8.dp))
