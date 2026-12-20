@@ -23,7 +23,7 @@ internal object SupabaseAuth {
         connection.setRequestProperty("Authorization", "Bearer $token")
         connection.setRequestProperty("Accept", "application/json")
         if (path.startsWith("/rest/v1/admin_data_snapshots") && method == "POST") {
-            connection.setRequestProperty("Prefer", "resolution=merge-duplicates,return=minimal")
+            connection.setRequestProperty("Prefer", if (path.startsWith("/rest/v1/leads")) "resolution=merge-duplicates,return=representation" else "resolution=merge-duplicates,return=minimal")
         }
         if (body != null) {
             connection.doOutput = true
