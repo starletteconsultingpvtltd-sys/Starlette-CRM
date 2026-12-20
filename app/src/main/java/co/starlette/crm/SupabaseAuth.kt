@@ -383,23 +383,9 @@ internal object SupabaseAuth {
             if (projectStatus !in 200..299) return null to "Project refresh failed ($projectStatus)."
             val projectNames = mutableMapOf<String, String>()
             val projectRows = JSONArray(projectBody)
-            val localProjects = JSONArray()
             for (i in 0 until projectRows.length()) {
                 val row = projectRows.getJSONObject(i)
-                val projectId = row.optString("id")
-                val projectName = row.optString("name")
-                projectNames[projectId] = projectName
-                localProjects.put(JSONObject().put("name", projectName).put("client", row.optString("client"))
-                    .put("status", row.optString("status", "Active")).put("leadId", projectId))
-            }
-            val (assignmentStatus, assignmentBody) = request("/rest/v1/assignments?select=lead_id,project_id,team_id&caller_id=eq.${caller.id}", "GET", access)
-            if (assignmentStatus !in 200..299) return null to "Assignment refresh failed ($assignmentStatus)."
-            val localAssignments = JSONArray()
-            val assignmentRows = JSONArray(assignmentBody)
-            for (i in 0 until assignmentRows.length()) {
-                val row = assignmentRows.getJSONObject(i)
-                val projectName = projectNames[row.optString("project_id")] ?: continue
-                localAssignments.put(JSONObject().put("userId", caller.id).put("leadId", row.optString("lead_id")).put("projectName", projectName).put("teamId", row.optString("team_id")))
+                projectNames[row.optString("id")] = row.optString("name")
             }
             val (leadStatus, leadBody) = request("/rest/v1/leads?select=id,client_id,name,phone,project_id,notes,status,assigned_to,callback_at,converted_at&assigned_to=eq.${caller.id}&order=created_at.desc", "GET", access)
             if (leadStatus !in 200..299) return null to "Assigned leads refresh failed ($leadStatus)."
@@ -411,11 +397,8 @@ internal object SupabaseAuth {
                 val stableId = row.optString("client_id").takeIf { it.isNotBlank() } ?: row.optString("id")
                 result.add(CrmLead(stableId, row.optString("name"), row.optString("phone"), projectName, row.optString("notes"), row.optString("status", "New"), row.optString("assigned_to"), row.optString("callback_at"), row.optString("converted_at")))
             }
-            // Commit the refreshed workspace only after all three cloud reads succeed.
-            context.getSharedPreferences("crm", Context.MODE_PRIVATE).edit()
-                .putString("projects", localProjects.toString())
-                .putString("assignments", localAssignments.toString())
-                .apply()
+            // Return only Caller-owned lead data. Never replace shared projects or
+            // Admin/Team Lead assignment records from a Caller-scoped refresh.
             result to null
         } catch (e: Exception) { null to (e.message ?: "Network error while refreshing assigned leads.") }
     }
