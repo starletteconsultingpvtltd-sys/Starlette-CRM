@@ -363,9 +363,11 @@ internal object SupabaseAuth {
                     if (teamRows.length() > 1) return "Multiple cloud teams match this Caller assignment. Ask Admin to resolve the team mapping."
                     if (teamRows.length() == 1) cloudTeamId = teamRows.getJSONObject(0).optString("id")
                 }
+                // Always write team_id, including JSON null, so moving a lead to
+                // a project-level Caller allocation clears any previous team link.
                 val assignment = JSONObject().put("caller_id", callerId).put("team_lead_id", teamLead.id)
                     .put("project_id", projectId).put("lead_id", serverLeadId)
-                if (cloudTeamId.isNotBlank()) assignment.put("team_id", cloudTeamId)
+                    .put("team_id", if (cloudTeamId.isBlank()) JSONObject.NULL else cloudTeamId)
                 val (status, body) = request("/rest/v1/assignments?on_conflict=lead_id", "POST", access, JSONArray().put(assignment).toString())
                 if (status !in 200..299) return "Lead saved, but caller assignment sync failed ($status): $body"
             }
