@@ -940,7 +940,33 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             var error: String? = null
             val completedChanges = mutableListOf<Pair<CrmLead, String>>()
             for ((updatedLead, callerId) in changes) {
-                val localTeamId = loadAssignments(c).firstOrNull { it.leadId == me.id && it.userId == callerId && it.projectName == updatedLead.projectName }?.teamId.orEmpty()
+                // Revalidate against current local ownership immediately before every cloud write.
+                // A dialog may remain open while Admin changes project or Caller allocation.
+                val currentProjects = loadProjects(c)
+                val ownedProject = currentProjects.singleOrNull { it.name == updatedLead.projectName && it.leadId == me.id && it.status == "Active" }
+                if (ownedProject == null) {
+                    error = "Project ownership changed or the project is no longer active. Refresh and try again."
+                    break
+                }
+                val currentLead = loadLeads(c).singleOrNull { it.id == updatedLead.id && it.projectName == updatedLead.projectName }
+                if (currentLead == null) {
+                    error = "This lead is no longer available in your project. Refresh and try again."
+                    break
+                }
+                if (callerId.isNotBlank()) {
+                    val activeCaller = users.any { it.id == callerId && it.role == "Caller" && it.active }
+                    val callerAssignments = loadAssignments(c).filter {
+                        it.leadId == me.id && it.userId == callerId && it.projectName == updatedLead.projectName
+                    }
+                    if (!activeCaller || callerAssignments.size != 1) {
+                        error = "Selected Caller is no longer active or assigned to this project. Refresh and try again."
+                        break
+                    }
+                }
+                val localTeamMatches = if (callerId.isBlank()) emptyList() else loadAssignments(c).filter {
+                    it.leadId == me.id && it.userId == callerId && it.projectName == updatedLead.projectName
+                }
+                val localTeamId = localTeamMatches.singleOrNull()?.teamId.orEmpty()
                 error = SupabaseAuth.syncTeamLeadLead(c, me, updatedLead, callerId, localTeamId)
                 if (error != null) break
                 completedChanges.add(updatedLead to callerId)
@@ -978,7 +1004,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
     Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->NavigationBarItem(selected=teamLeadSection==section,onClick={teamLeadSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Teams"->Icons.Default.Groups;"Callbacks"->Icons.Default.Schedule;"Follow-ups"->Icons.Default.EventNote;"Reports"->Icons.Default.Assessment;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(innerPadding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        if (leadSyncNotice.isNotBlank()) item { Text(leadSyncNotice, color=if (leadSyncNotice.startsWith("Cloud sync failed")) Color(0xFFD45B68) else violet, fontSize=11.sp, modifier=Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) }
+        if (leadSyncNotice.isNotBlank()) item { Text(leadSyncNotice, color=if ((leadSyncNotice.startsWith("Cloud sync failed") || leadSyncNotice.startsWith("Cloud sync stopped"))) Color(0xFFD45B68) else violet, fontSize=11.sp, modifier=Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) }
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
