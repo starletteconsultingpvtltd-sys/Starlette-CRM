@@ -315,7 +315,9 @@ internal object SupabaseAuth {
             if (projectStatus !in 200..299) return "Project lookup failed ($projectStatus)."
             val projectRows = JSONArray(projectBody)
             if (projectRows.length() == 0) return "This project is not available under your Team Lead account."
+            if (projectRows.length() > 1) return "Multiple cloud projects match this project name under your account. Ask Admin to resolve the duplicate before syncing."
             val projectId = projectRows.getJSONObject(0).optString("id")
+            if (projectId.isBlank()) return "Cloud project returned an invalid ID. Ask Admin to review the project mapping."
             val payload = JSONObject().put("client_id", lead.id).put("name", lead.name).put("phone", lead.phone)
                 .put("project_id", projectId).put("notes", lead.notes).put("status", lead.status)
                 .put("assigned_to", if (callerId.isBlank()) JSONObject.NULL else callerId)
