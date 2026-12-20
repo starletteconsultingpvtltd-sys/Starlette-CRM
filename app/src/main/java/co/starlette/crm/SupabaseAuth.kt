@@ -107,6 +107,12 @@ internal object SupabaseAuth {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
             val access = prefs.getString("access_token", null)
                 ?: return SupabaseLoginResult(null, null, null, "Admin session expired. Please sign in again.")
+            if (prefs.getString("crm_role", "") != "Admin") {
+                return SupabaseLoginResult(null, null, null, "Only Admin can create CRM accounts.")
+            }
+            if (fullName.isBlank() || email.isBlank() || password.length < 8 || role !in setOf("Team Lead", "Caller")) {
+                return SupabaseLoginResult(null, null, null, "Enter a name, valid email, supported role and password of at least 8 characters.")
+            }
             val body = JSONObject().put("full_name", fullName.trim()).put("role", role).put("email", email.trim()).put("password", password).toString()
             val (status, response) = request("/functions/v1/admin-create-user", "POST", access, body)
             val json = JSONObject(response.ifBlank { "{}" })
@@ -136,6 +142,7 @@ internal object SupabaseAuth {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
             val access = prefs.getString("access_token", null)
                 ?: return "Admin session expired. Sign in again."
+            if (prefs.getString("crm_role", "") != "Admin") return "Only Admin can update CRM profiles."
             val permissionArray = JSONArray()
             permissions.sorted().forEach { permissionArray.put(it) }
             val body = JSONObject()
