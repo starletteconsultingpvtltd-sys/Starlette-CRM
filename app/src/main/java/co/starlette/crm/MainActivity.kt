@@ -45,7 +45,6 @@ private fun loadAttendance(c:Context):List<AttendanceEntry>{
     return (0 until a.length()).map{val o=a.getJSONObject(it);AttendanceEntry(o.getString("userId"),o.getString("name"),o.getString("role"),o.getString("date"),o.optLong("checkIn"),o.optLong("checkOut"),o.optLong("breakStart"),o.optLong("breakMs"))}
 }
 private fun saveAttendance(c:Context,rows:List<AttendanceEntry>){
-        if (leadSyncNotice.isNotBlank()) item { Text(leadSyncNotice, color=if (leadSyncNotice.startsWith("Cloud sync failed")) Color(0xFFD45B68) else violet, fontSize=11.sp, modifier=Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) }
     val a=JSONArray();rows.takeLast(1500).forEach{a.put(JSONObject().put("userId",it.userId).put("name",it.name).put("role",it.role).put("date",it.date).put("checkIn",it.checkIn).put("checkOut",it.checkOut).put("breakStart",it.breakStart).put("breakMs",it.breakMs))}
     c.getSharedPreferences("crm",0).edit().putString("attendance",a.toString()).apply();AdminCloudBackupScheduler.schedule(c)
 }
@@ -870,6 +869,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
     Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->NavigationBarItem(selected=teamLeadSection==section,onClick={teamLeadSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Teams"->Icons.Default.Groups;"Callbacks"->Icons.Default.Schedule;"Follow-ups"->Icons.Default.EventNote;"Reports"->Icons.Default.Assessment;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(innerPadding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        if (leadSyncNotice.isNotBlank()) item { Text(leadSyncNotice, color=if (leadSyncNotice.startsWith("Cloud sync failed")) Color(0xFFD45B68) else violet, fontSize=11.sp, modifier=Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) }
         item{
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
