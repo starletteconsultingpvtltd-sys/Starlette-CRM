@@ -1637,7 +1637,10 @@ items(teams){team->
  Surface(color=Color.White,shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
   Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(team.name,fontWeight=FontWeight.Bold,color=ink);Text((leader?.name?:team.leadId)+" • "+team.projectName,fontSize=11.sp,color=violet)};TextButton(onClick={selectedTeamForCaller=team}){Text("+ Caller")}}
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Callers",members.size.toString(),Modifier.weight(1f));Stat("Leads",rows.size.toString(),Modifier.weight(1f));Stat("Converted",rows.count{it.status=="Converted"}.toString(),Modifier.weight(1f))}
-  Text(if(members.isEmpty())"No callers assigned yet." else "Members: "+members.joinToString{it.name},fontSize=11.sp,color=muted)
+  if(members.isEmpty()) Text("No callers assigned yet.",fontSize=11.sp,color=muted) else {
+   Text("Team members",fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=ink)
+   members.forEach{member->Row(verticalAlignment=Alignment.CenterVertically){Text(member.name,fontSize=11.sp,color=muted,modifier=Modifier.weight(1f));TextButton(onClick={assignments=assignments.map{if(it.userId==member.id&&it.teamId==team.id)it.copy(teamId="")else it};saveAssignments(c,assignments);record("Removed caller ${member.name} from team ${team.name}; project assignment retained");notice="${member.name} removed from ${team.name}. Their project assignment was kept."}){Text("Remove",fontSize=11.sp,color=Color(0xFFD45B68))}}}
+  }
   Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){TextButton(onClick={selectedTeamForCaller=team}){Text("Manage callers")};TextButton(onClick={teams=teams.filterNot{it.id==team.id};saveTeams(c,teams);assignments=assignments.map{if(it.teamId==team.id)it.copy(teamId="")else it};saveAssignments(c,assignments);record("Removed team "+team.name+"; project assignments retained")}){Text("Delete team",color=Color(0xFFD45B68))}}
  }}
 }
