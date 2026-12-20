@@ -476,13 +476,16 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
                 if (cloudLeads != null) {
                     val currentLeads = loadLeads(c)
                     val localCallerLeads = currentLeads.filter { it.assignedTo == me.id }
-                    val knownCallerIds = localCallerLeads.map { it.id }.toSet()
-                    // Do not overwrite locally edited Caller records when an earlier cloud write failed.
-                    // Add newly assigned cloud leads while retaining the device's pending edits.
-                    val newCloudLeads = cloudLeads.filterNot { it.id in knownCallerIds }
+                    val cloudCallerIds = cloudLeads.map { it.id }.toSet()
+                    // Keep local edits only while the lead is still assigned to this Caller in cloud.
+                    // Revoked/reassigned leads must disappear from the Caller workspace on refresh.
+                    val retainedLocalLeads = localCallerLeads.filter { it.id in cloudCallerIds }
+                    val retainedIds = retainedLocalLeads.map { it.id }.toSet()
+                    val newCloudLeads = cloudLeads.filterNot { it.id in retainedIds }
                     val localOnly = currentLeads.filterNot { it.assignedTo == me.id }
-                    saveLeads(c, localOnly + localCallerLeads + newCloudLeads)
-                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned • ${newCloudLeads.size} new"
+                    saveLeads(c, localOnly + retainedLocalLeads + newCloudLeads)
+                    val revokedCount = localCallerLeads.count { it.id !in cloudCallerIds }
+                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned • ${newCloudLeads.size} new • ${revokedCount} removed"
                     refresh++
                 } else {
                     callerSyncNotice = "Cloud refresh issue • ${error ?: "Please try again."}"
