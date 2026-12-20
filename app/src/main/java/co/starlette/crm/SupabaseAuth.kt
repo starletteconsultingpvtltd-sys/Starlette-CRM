@@ -332,6 +332,16 @@ internal object SupabaseAuth {
             val projectNames = mutableMapOf<String, String>()
             val projectRows = JSONArray(projectBody)
             for (i in 0 until projectRows.length()) { val row = projectRows.getJSONObject(i); projectNames[row.optString("id")] = row.optString("name") }
+            val (assignmentStatus, assignmentBody) = request("/rest/v1/assignments?select=lead_id,project_id,team_id&caller_id=eq.${caller.id}", "GET", access)
+            if (assignmentStatus !in 200..299) return null to "Assignment refresh failed ($assignmentStatus)."
+            val localAssignments = JSONArray()
+            val assignmentRows = JSONArray(assignmentBody)
+            for (i in 0 until assignmentRows.length()) {
+                val row = assignmentRows.getJSONObject(i)
+                val projectName = projectNames[row.optString("project_id")] ?: continue
+                localAssignments.put(JSONObject().put("userId", caller.id).put("leadId", row.optString("lead_id")).put("projectName", projectName).put("teamId", row.optString("team_id")))
+            }
+            context.getSharedPreferences("crm", Context.MODE_PRIVATE).edit().putString("assignments", localAssignments.toString()).apply()
             val (leadStatus, leadBody) = request("/rest/v1/leads?select=id,client_id,name,phone,project_id,notes,status,assigned_to,callback_at,converted_at&assigned_to=eq.${caller.id}&order=created_at.desc", "GET", access)
             if (leadStatus !in 200..299) return null to "Assigned leads refresh failed ($leadStatus)."
             val rows = JSONArray(leadBody)
