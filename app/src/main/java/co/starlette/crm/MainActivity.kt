@@ -924,6 +924,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val canExportReports=me.permissions.isEmpty()||"Export Excel reports" in me.permissions
     val canSetCallerTargets=me.permissions.isEmpty()||"Set caller targets" in me.permissions
     val canViewProjectData=me.permissions.isEmpty()||"View project data" in me.permissions
+    val visibleSections=buildList { add("Overview"); if(canViewProjectData)add("Teams"); if(canViewFollowUps){add("Callbacks");add("Follow-ups")}; if(canViewPerformance||canExportReports)add("Reports"); add("Updates") }
     val projects=remember(refresh){loadProjects(c).filter{it.leadId==me.id}}
     val teams=remember(refresh){loadTeams(c).filter{it.leadId==me.id}}
     val assignments=remember(refresh){loadAssignments(c).filter{it.leadId==me.id}}
@@ -1002,7 +1003,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
     val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
     val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
-    Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->NavigationBarItem(selected=teamLeadSection==section,onClick={teamLeadSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Teams"->Icons.Default.Groups;"Callbacks"->Icons.Default.Schedule;"Follow-ups"->Icons.Default.EventNote;"Reports"->Icons.Default.Assessment;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
+    Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){visibleSections.forEach{section->NavigationBarItem(selected=teamLeadSection==section,onClick={teamLeadSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Teams"->Icons.Default.Groups;"Callbacks"->Icons.Default.Schedule;"Follow-ups"->Icons.Default.EventNote;"Reports"->Icons.Default.Assessment;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(innerPadding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if (leadSyncNotice.isNotBlank()) item { Text(leadSyncNotice, color=if ((leadSyncNotice.startsWith("Cloud sync failed") || leadSyncNotice.startsWith("Cloud sync stopped"))) Color(0xFFD45B68) else violet, fontSize=11.sp, modifier=Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) }
         item{
