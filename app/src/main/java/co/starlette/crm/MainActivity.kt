@@ -893,7 +893,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         Thread {
             var error: String? = null
             for ((updatedLead, callerId) in changes) {
-                error = SupabaseAuth.syncTeamLeadLead(c, me, updatedLead, callerId)
+                val localTeamId = loadAssignments(c).firstOrNull { it.userId == callerId && it.projectName == updatedLead.projectName }?.teamId.orEmpty()
+                error = SupabaseAuth.syncTeamLeadLead(c, me, updatedLead, callerId, localTeamId)
                 if (error != null) break
             }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
