@@ -22,7 +22,7 @@ internal object SupabaseAuth {
         connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
         connection.setRequestProperty("Authorization", "Bearer $token")
         connection.setRequestProperty("Accept", "application/json")
-        if (path.startsWith("/rest/v1/admin_data_snapshots") && method == "POST") {
+        if ((path.startsWith("/rest/v1/admin_data_snapshots") || path.startsWith("/rest/v1/leads") || path.startsWith("/rest/v1/assignments")) && method == "POST") {
             connection.setRequestProperty("Prefer", if (path.startsWith("/rest/v1/leads")) "resolution=merge-duplicates,return=representation" else "resolution=merge-duplicates,return=minimal")
         }
         if (body != null) {
@@ -268,6 +268,42 @@ internal object SupabaseAuth {
         }
     }
 
+    fun syncTeamLeadLead(context: Context, teamLead: User, lead: CrmLead, callerId: String): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            if (prefs.getString("crm_role", "") != "Team Lead" || prefs.getString("user_id", "") != teamLead.id) return "Only the signed-in Team Lead can sync this lead."
+            val access = prefs.getString("access_token", null) ?: return "Session expired. Sign in again."
+            val projectName = java.net.URLEncoder.encode(lead.projectName, "UTF-8")
+            val (projectStatus, projectBody) = request("/rest/v1/projects?select=id,name&name=eq.$projectName&owner_team_lead_id=eq.${teamLead.id}", "GET", access)
+            if (projectStatus !in 200..299) return "Project lookup failed ($projectStatus)."
+            val projectRows = JSONArray(projectBody)
+            if (projectRows.length() == 0) return "This project is not available under your Team Lead account."
+            val projectId = projectRows.getJSONObject(0).optString("id")
+            val payload = JSONObject().put("client_id", lead.id).put("name", lead.name).put("phone", lead.phone)
+                .put("project_id", projectId).put("notes", lead.notes).put("status", lead.status)
+                .put("assigned_to", if (callerId.isBlank()) JSONObject.NULL else callerId)
+                .put("callback_at", if (lead.callbackAt.isBlank()) JSONObject.NULL else lead.callbackAt)
+                .put("converted_at", if (lead.convertedAt.isBlank()) JSONObject.NULL else lead.convertedAt)
+            val (leadStatus, leadBody) = request("/rest/v1/leads?on_conflict=client_id", "POST", access, JSONArray().put(payload).toString())
+            if (leadStatus !in 200..299) {
+                val error = JSONObject(leadBody.ifBlank { "{}" })
+                return error.optString("message").ifBlank { error.optString("details", "Lead sync failed ($leadStatus).") }
+            }
+            val rows = JSONArray(leadBody)
+            if (rows.length() == 0) return "Supabase returned no lead ID after saving."
+            val serverLeadId = rows.getJSONObject(0).optString("id")
+            if (callerId.isBlank()) {
+                val (status, _) = request("/rest/v1/assignments?lead_id=eq.$serverLeadId", "DELETE", access)
+                if (status !in 200..299) return "Lead saved, but caller allocation could not be cleared ($status)."
+            } else {
+                val assignment = JSONObject().put("caller_id", callerId).put("team_lead_id", teamLead.id)
+                    .put("project_id", projectId).put("lead_id", serverLeadId)
+                val (status, body) = request("/rest/v1/assignments?on_conflict=lead_id", "POST", access, JSONArray().put(assignment).toString())
+                if (status !in 200..299) return "Lead saved, but caller assignment sync failed ($status): $body"
+            }
+            null
+        } catch (e: Exception) { e.message ?: "Network error while syncing lead." }
+    }
     fun signOut(context: Context) {
         val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
         val token = prefs.getString("access_token", null)
