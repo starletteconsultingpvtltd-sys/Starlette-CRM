@@ -322,15 +322,44 @@ internal object SupabaseAuth {
             null
         } catch (e: Exception) { e.message ?: "Network error while syncing lead." }
     }
+    fun downloadCallerAssignedLeads(context: Context, caller: User): Pair<List<CrmLead>?, String?> {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            if (prefs.getString("crm_role", "") != "Caller" || prefs.getString("user_id", "") != caller.id) return null to "Only the signed-in Caller can refresh assigned leads."
+            val access = prefs.getString("access_token", null) ?: return null to "Session expired. Sign in again."
+            val (projectStatus, projectBody) = request("/rest/v1/projects?select=id,name", "GET", access)
+            if (projectStatus !in 200..299) return null to "Project refresh failed ($projectStatus)."
+            val projectNames = mutableMapOf<String, String>()
+            val projectRows = JSONArray(projectBody)
+            for (i in 0 until projectRows.length()) { val row = projectRows.getJSONObject(i); projectNames[row.optString("id")] = row.optString("name") }
+            val (leadStatus, leadBody) = request("/rest/v1/leads?select=id,client_id,name,phone,project_id,notes,status,assigned_to,callback_at,converted_at&assigned_to=eq.${caller.id}&order=created_at.desc", "GET", access)
+            if (leadStatus !in 200..299) return null to "Assigned leads refresh failed ($leadStatus)."
+            val rows = JSONArray(leadBody)
+            val result = mutableListOf<CrmLead>()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val projectName = projectNames[row.optString("project_id")] ?: continue
+                val stableId = row.optString("client_id").takeIf { it.isNotBlank() } ?: row.optString("id")
+                result.add(CrmLead(stableId, row.optString("name"), row.optString("phone"), projectName, row.optString("notes"), row.optString("status", "New"), row.optString("assigned_to"), row.optString("callback_at"), row.optString("converted_at")))
+            }
+            result to null
+        } catch (e: Exception) { null to (e.message ?: "Network error while refreshing assigned leads.") }
+    }
+
     fun syncCallerLead(context: Context, caller: User, lead: CrmLead): String? {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
             if (prefs.getString("crm_role", "") != "Caller" || prefs.getString("user_id", "") != caller.id) return "Only the signed-in Caller can sync assigned leads."
             val access = prefs.getString("access_token", null) ?: return "Session expired. Sign in again."
-            val clientId = java.net.URLEncoder.encode(lead.id, "UTF-8")
-            val (lookupStatus, lookupBody) = request("/rest/v1/leads?select=id,assigned_to&client_id=eq.$clientId", "GET", access)
+            val leadKey = java.net.URLEncoder.encode(lead.id, "UTF-8")
+            val (lookupStatus, lookupBody) = request("/rest/v1/leads?select=id,assigned_to&client_id=eq.$leadKey", "GET", access)
             if (lookupStatus !in 200..299) return "Cloud lead lookup failed ($lookupStatus)."
-            val rows = JSONArray(lookupBody)
+            var rows = JSONArray(lookupBody)
+            if (rows.length() == 0) {
+                val (legacyStatus, legacyBody) = request("/rest/v1/leads?select=id,assigned_to&id=eq.$leadKey", "GET", access)
+                if (legacyStatus !in 200..299) return "Cloud lead lookup failed ($legacyStatus)."
+                rows = JSONArray(legacyBody)
+            }
             if (rows.length() == 0) return "Lead is not linked to a cloud record yet. Ask your Team Lead to sync assignments."
             if (rows.length() > 1) return "Duplicate cloud lead mapping found. Ask your Team Lead to resolve it."
             val row = rows.getJSONObject(0)
