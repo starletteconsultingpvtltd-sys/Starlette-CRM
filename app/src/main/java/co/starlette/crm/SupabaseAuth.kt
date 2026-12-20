@@ -222,6 +222,36 @@ internal object SupabaseAuth {
         }
     }
 
+    fun deleteAdminLegacyRecords(context: Context, kind: String, keys: List<String>): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            val access = prefs.getString("access_token", null)
+                ?: return "Admin session expired. Sign in again."
+            if (prefs.getString("crm_role", "") != "Admin") return "Only Admin can delete CRM records."
+            if (kind !in setOf("project", "team", "lead")) return "Unsupported CRM record type."
+            val cleanKeys = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            if (cleanKeys.isEmpty()) return null
+            if (cleanKeys.size > 500) return "Too many records in one delete request."
+            val keyArray = JSONArray()
+            cleanKeys.forEach { keyArray.put(it) }
+            val body = JSONObject().put("p_kind", kind).put("p_keys", keyArray)
+            val (status, response) = request(
+                "/rest/v1/rpc/admin_delete_legacy_records",
+                "POST",
+                access,
+                body.toString()
+            )
+            if (status !in 200..299) {
+                val json = JSONObject(response.ifBlank { "{}" })
+                json.optString("message").ifBlank {
+                    json.optString("details").ifBlank { "Cloud delete failed ($status)." }
+                }
+            } else null
+        } catch (e: Exception) {
+            e.message ?: "Network error while deleting CRM records."
+        }
+    }
+
     fun uploadAdminSnapshot(context: Context, snapshotJson: String): String? {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
