@@ -464,9 +464,15 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 callerRefreshing = false
                 if (cloudLeads != null) {
-                    val localOnly = loadLeads(c).filterNot { it.assignedTo == me.id }
-                    saveLeads(c, localOnly + cloudLeads)
-                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned leads"
+                    val currentLeads = loadLeads(c)
+                    val localCallerLeads = currentLeads.filter { it.assignedTo == me.id }
+                    val knownCallerIds = localCallerLeads.map { it.id }.toSet()
+                    // Do not overwrite locally edited Caller records when an earlier cloud write failed.
+                    // Add newly assigned cloud leads while retaining the device's pending edits.
+                    val newCloudLeads = cloudLeads.filterNot { it.id in knownCallerIds }
+                    val localOnly = currentLeads.filterNot { it.assignedTo == me.id }
+                    saveLeads(c, localOnly + localCallerLeads + newCloudLeads)
+                    callerSyncNotice = "Cloud refreshed • ${cloudLeads.size} assigned • ${newCloudLeads.size} new"
                     refresh++
                 } else {
                     callerSyncNotice = "Cloud refresh issue • ${error ?: "Please try again."}"
