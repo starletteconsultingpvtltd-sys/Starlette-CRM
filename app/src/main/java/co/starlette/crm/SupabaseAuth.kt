@@ -322,6 +322,31 @@ internal object SupabaseAuth {
             null
         } catch (e: Exception) { e.message ?: "Network error while syncing lead." }
     }
+    fun syncCallerLead(context: Context, caller: User, lead: CrmLead): String? {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            if (prefs.getString("crm_role", "") != "Caller" || prefs.getString("user_id", "") != caller.id) return "Only the signed-in Caller can sync assigned leads."
+            val access = prefs.getString("access_token", null) ?: return "Session expired. Sign in again."
+            val clientId = java.net.URLEncoder.encode(lead.id, "UTF-8")
+            val (lookupStatus, lookupBody) = request("/rest/v1/leads?select=id,assigned_to&client_id=eq.$clientId", "GET", access)
+            if (lookupStatus !in 200..299) return "Cloud lead lookup failed ($lookupStatus)."
+            val rows = JSONArray(lookupBody)
+            if (rows.length() == 0) return "Lead is not linked to a cloud record yet. Ask your Team Lead to sync assignments."
+            if (rows.length() > 1) return "Duplicate cloud lead mapping found. Ask your Team Lead to resolve it."
+            val row = rows.getJSONObject(0)
+            if (row.optString("assigned_to") != caller.id) return "This lead is not assigned to your Caller account in cloud."
+            val payload = JSONObject().put("status", lead.status).put("notes", lead.notes)
+                .put("callback_at", if (lead.callbackAt.isBlank()) JSONObject.NULL else lead.callbackAt)
+                .put("converted_at", if (lead.convertedAt.isBlank()) JSONObject.NULL else lead.convertedAt)
+            val serverId = row.optString("id")
+            val (status, body) = request("/rest/v1/leads?id=eq.$serverId", "PATCH", access, payload.toString())
+            if (status !in 200..299) {
+                val error = JSONObject(body.ifBlank { "{}" })
+                return error.optString("message").ifBlank { error.optString("details").ifBlank { "Cloud update failed ($status)." } }
+            }
+            null
+        } catch (e: Exception) { e.message ?: "Network error while syncing Caller lead." }
+    }
     fun signOut(context: Context) {
         val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
         val token = prefs.getString("access_token", null)
