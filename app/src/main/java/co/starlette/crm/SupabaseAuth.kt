@@ -327,11 +327,20 @@ internal object SupabaseAuth {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
             if (prefs.getString("crm_role", "") != "Caller" || prefs.getString("user_id", "") != caller.id) return null to "Only the signed-in Caller can refresh assigned leads."
             val access = prefs.getString("access_token", null) ?: return null to "Session expired. Sign in again."
-            val (projectStatus, projectBody) = request("/rest/v1/projects?select=id,name", "GET", access)
+            val (projectStatus, projectBody) = request("/rest/v1/projects?select=id,name,client,status", "GET", access)
             if (projectStatus !in 200..299) return null to "Project refresh failed ($projectStatus)."
             val projectNames = mutableMapOf<String, String>()
             val projectRows = JSONArray(projectBody)
-            for (i in 0 until projectRows.length()) { val row = projectRows.getJSONObject(i); projectNames[row.optString("id")] = row.optString("name") }
+            val localProjects = JSONArray()
+            for (i in 0 until projectRows.length()) {
+                val row = projectRows.getJSONObject(i)
+                val projectId = row.optString("id")
+                val projectName = row.optString("name")
+                projectNames[projectId] = projectName
+                localProjects.put(JSONObject().put("name", projectName).put("client", row.optString("client"))
+                    .put("status", row.optString("status", "Active")).put("leadId", projectId))
+            }
+            context.getSharedPreferences("crm", Context.MODE_PRIVATE).edit().putString("projects", localProjects.toString()).apply()
             val (assignmentStatus, assignmentBody) = request("/rest/v1/assignments?select=lead_id,project_id,team_id&caller_id=eq.${caller.id}", "GET", access)
             if (assignmentStatus !in 200..299) return null to "Assignment refresh failed ($assignmentStatus)."
             val localAssignments = JSONArray()
