@@ -17,7 +17,7 @@ async function getAdmin(req:Request){
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(req.method!=="POST")return respond(405,{error:"Method not allowed."});
- const auth=await getAdmin(req);if(auth.error)return auth.error;
+ const auth=await getAdmin(req);if("error" in auth)return auth.error;
  let input:{user_id?:string;password?:string};try{input=await req.json()}catch{return respond(400,{error:"Invalid request body."})}
  const userId=(input.user_id??"").trim(),password=input.password??"";
  if(!/^[0-9a-f-]{36}$/i.test(userId))return respond(400,{error:"Select a valid account."});
