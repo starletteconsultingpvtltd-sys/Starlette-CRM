@@ -275,7 +275,7 @@ internal object SupabaseAuth {
         }
     }
 
-    fun syncTeamLeadLead(context: Context, teamLead: User, lead: CrmLead, callerId: String): String? {
+    fun syncTeamLeadLead(context: Context, teamLead: User, lead: CrmLead, callerId: String, localTeamId: String = ""): String? {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
             if (prefs.getString("crm_role", "") != "Team Lead" || prefs.getString("user_id", "") != teamLead.id) return "Only the signed-in Team Lead can sync this lead."
@@ -321,8 +321,21 @@ internal object SupabaseAuth {
                 val (status, _) = request("/rest/v1/assignments?lead_id=eq.$serverLeadId", "DELETE", access)
                 if (status !in 200..299) return "Lead saved, but caller allocation could not be cleared ($status)."
             } else {
+                var cloudTeamId = ""
+                if (localTeamId.isNotBlank()) {
+                    val encodedTeamKey = java.net.URLEncoder.encode(localTeamId, "UTF-8")
+                    val (teamStatus, teamBody) = request(
+                        "/rest/v1/teams?select=id&legacy_key=eq.$encodedTeamKey&team_lead_id=eq.${teamLead.id}&project_id=eq.$projectId",
+                        "GET", access
+                    )
+                    if (teamStatus !in 200..299) return "Lead saved, but team lookup failed ($teamStatus)."
+                    val teamRows = JSONArray(teamBody)
+                    if (teamRows.length() > 1) return "Multiple cloud teams match this Caller assignment. Ask Admin to resolve the team mapping."
+                    if (teamRows.length() == 1) cloudTeamId = teamRows.getJSONObject(0).optString("id")
+                }
                 val assignment = JSONObject().put("caller_id", callerId).put("team_lead_id", teamLead.id)
                     .put("project_id", projectId).put("lead_id", serverLeadId)
+                if (cloudTeamId.isNotBlank()) assignment.put("team_id", cloudTeamId)
                 val (status, body) = request("/rest/v1/assignments?on_conflict=lead_id", "POST", access, JSONArray().put(assignment).toString())
                 if (status !in 200..299) return "Lead saved, but caller assignment sync failed ($status): $body"
             }
