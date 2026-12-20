@@ -491,7 +491,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Spacer(Modifier.height(8.dp))
             Text("Hello, "+me.name+" 👋",fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
-            if(callerSyncNotice.isNotBlank()) Text(callerSyncNotice,fontSize=11.sp,color=if(callerSyncNotice.startsWith("Cloud sync complete")||callerSyncNotice.startsWith("Cloud synced"))Color(0xFF16834A) else Color(0xFFB45309))
+            if(callerSyncNotice.isNotBlank()) Text(callerSyncNotice,fontSize=11.sp,color=if(callerSyncNotice.startsWith("Cloud sync complete")||callerSyncNotice.startsWith("Cloud synced")||callerSyncNotice.startsWith("Cloud refreshed"))Color(0xFF16834A) else Color(0xFFB45309))
             Spacer(Modifier.height(10.dp))
         }
         if(callerSection=="Overview"){
