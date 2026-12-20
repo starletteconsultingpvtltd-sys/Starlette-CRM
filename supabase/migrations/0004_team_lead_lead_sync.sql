@@ -1,6 +1,6 @@
 -- Stable device-side lead IDs let Android records map to database UUIDs safely.
 alter table public.leads add column if not exists client_id text;
-create unique index if not exists idx_leads_client_id on public.leads(client_id) where client_id is not null;
+create unique index if not exists idx_leads_client_id on public.leads(client_id);
 
 -- Team Leads may create and update leads only inside projects they own.
 drop policy if exists "leads_team_lead_insert" on public.leads;
