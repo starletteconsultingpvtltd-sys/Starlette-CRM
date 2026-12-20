@@ -1898,6 +1898,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
         count=selectedLeadIds.size,
         users=users,
         enableDistribution=true,
+        allowKeepAssignment=true,
         close={showBulkLeadActions=false},
         apply={callerId,status->
             val chosenIds=selectedLeadIds
@@ -1912,14 +1913,14 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
                     val changed=if(status=="No change") lead else withLeadStatus(lead,status,"")
                     if(distributeEvenly){
                         val eligible=eligibleByProject[lead.projectName].orEmpty()
-                        if(eligible.isEmpty()) changed.copy(assignedTo="")
+                        if(eligible.isEmpty()) changed
                         else {
                             val target=eligible.minByOrNull{loadByCaller[it.id]?:0}!!
                             loadByCaller[target.id]=(loadByCaller[target.id]?:0)+1
                             distributedCount++
                             changed.copy(assignedTo=target.id)
                         }
-                    } else changed.copy(assignedTo=callerId)
+                    } else if(callerId=="__KEEP__") changed else changed.copy(assignedTo=callerId)
                 } else lead
             }
             saveLeads(c,leads)
@@ -2673,10 +2674,11 @@ private fun BulkLeadActionsDialog(
     count:Int,
     users:List<User>,
     enableDistribution:Boolean=false,
+    allowKeepAssignment:Boolean=false,
     close:()->Unit,
     apply:(String,String)->Unit
 ) {
-    var callerId by remember { mutableStateOf("") }
+    var callerId by remember { mutableStateOf(if(allowKeepAssignment)"__KEEP__" else "") }
     var status by remember { mutableStateOf("No change") }
     var callerExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
@@ -2690,10 +2692,11 @@ private fun BulkLeadActionsDialog(
                 Text(if(enableDistribution) "Assign all selected leads to one caller, distribute evenly among active callers assigned to each project, or clear assignments. You can also update status." else "Assign all selected leads to one caller and optionally update their status. Choose Unassigned to clear current assignments.",fontSize=12.sp,color=muted)
                 Box {
                     OutlinedButton(onClick={callerExpanded=true},modifier=Modifier.fillMaxWidth()) {
-                        Text(when { callerId.isBlank()->"Unassigned"; callerId=="__DISTRIBUTE__"->"Distribute evenly by project"; else->callers.firstOrNull{it.id==callerId}?.name ?: "Select caller" })
+                        Text(when { callerId=="__KEEP__"->"Keep current assignment"; callerId.isBlank()->"Unassigned"; callerId=="__DISTRIBUTE__"->"Distribute evenly by project"; else->callers.firstOrNull{it.id==callerId}?.name ?: "Select caller" })
                         Icon(Icons.Default.ArrowDropDown,null)
                     }
                     DropdownMenu(expanded=callerExpanded,onDismissRequest={callerExpanded=false}) {
+                        if(allowKeepAssignment) DropdownMenuItem(text={Text("Keep current assignment")},onClick={callerId="__KEEP__";callerExpanded=false})
                         DropdownMenuItem(text={Text("Unassigned")},onClick={callerId="";callerExpanded=false})
                         if(enableDistribution) DropdownMenuItem(text={Text("Distribute evenly by project")},onClick={callerId="__DISTRIBUTE__";callerExpanded=false})
                         callers.forEach { user ->
