@@ -782,6 +782,8 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         }
         if(callerSection=="Updates"){
+        if(teamLeadSection=="Callbacks" && !canViewFollowUps)item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("Your account does not have permission to view callbacks. Contact Admin if access is required.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+        if(teamLeadSection=="Follow-ups" && !canViewFollowUps)item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("Your account does not have permission to view follow-ups. Contact Admin if access is required.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Text("No announcements yet.",fontSize=12.sp,color=muted)}
         items(notices){notice->
@@ -1240,7 +1242,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 }
             }
         }
-        if(teamLeadSection=="Callbacks"){
+        if(teamLeadSection=="Callbacks" && canViewFollowUps){
             item{
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Team Scheduled Callbacks",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink,modifier=Modifier.weight(1f))
@@ -1450,6 +1452,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 }
             }
         }
+        if(canViewProjectData){
         item{Text("Lead Status Overview",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         val statusNames=listOf("New","Attempted","Connected","Not Connected","RNR","Call Busy","Follow-up","Schedule Call Back","Interested","Not Interested","Converted","Invalid")
         items(statusNames){status->
@@ -1459,7 +1462,8 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
                 Text(count.toString(),color=violet,fontWeight=FontWeight.Bold)
             }
         }
-        item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
+        }
+        if(canViewProjectData)item{Text("Note: This panel currently reads the same device's local CRM data. Multi-device live sync will require a shared backend.",fontSize=10.sp,color=muted)}
     }
     }
     if(showBulkFollowUpActions)BulkLeadActionsDialog(
