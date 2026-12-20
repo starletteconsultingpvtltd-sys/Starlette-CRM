@@ -199,10 +199,16 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
             val item=projects.getJSONObject(index)
             item.getString("name").trim().lowercase() to item
         }
+        val teamsById=(0 until teams.length()).associate { index ->
+            val item=teams.getJSONObject(index)
+            item.getString("id") to item
+        }
         if((0 until teams.length()).any { index ->
             val team=teams.getJSONObject(index)
             val lead=usersById[team.optString("leadId")]
-            team.optString("name").isBlank() || lead?.optString("role")!="Team Lead" || !projectsByName.containsKey(team.optString("projectName").trim().lowercase())
+            val project=projectsByName[team.optString("projectName").trim().lowercase()]
+            team.optString("name").isBlank() || lead?.optString("role")!="Team Lead" ||
+            project==null || project.optString("leadId")!=team.optString("leadId")
         }) return false
         if((0 until projects.length()).any { index ->
             val project=projects.getJSONObject(index)
@@ -220,9 +226,13 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
             val assignment=assignments.getJSONObject(index)
             val caller=usersById[assignment.optString("userId")]
             val teamLead=usersById[assignment.optString("leadId")]
-            val project=projectsByName[assignment.optString("projectName").trim().lowercase()]
+            val projectName=assignment.optString("projectName").trim().lowercase()
+            val project=projectsByName[projectName]
+            val teamId=assignment.optString("teamId")
+            val team=if(teamId.isBlank()) null else teamsById[teamId]
             caller?.optString("role")!="Caller" || teamLead?.optString("role")!="Team Lead" ||
-            project==null || project.optString("leadId")!=assignment.optString("leadId")
+            project==null || project.optString("leadId")!=assignment.optString("leadId") ||
+            (teamId.isNotBlank() && (team==null || team.optString("projectName").trim().lowercase()!=projectName || team.optString("leadId")!=assignment.optString("leadId")))
         }) return false
         val editor=c.getSharedPreferences("crm",0).edit()
         keys.forEach { editor.putString(it,backup.getJSONArray(it).toString()) }
