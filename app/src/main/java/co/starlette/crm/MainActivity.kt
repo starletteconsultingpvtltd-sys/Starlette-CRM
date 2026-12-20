@@ -806,6 +806,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     var selectedFollowUpCaller by remember{mutableStateOf("All callers")};var selectedFollowUpLeadIds by remember{mutableStateOf(setOf<String>())};var showBulkFollowUpActions by remember{mutableStateOf(false)}
     var followUpFilterExpanded by remember{mutableStateOf(false)}
     var selectedReassignLead by remember{mutableStateOf<CrmLead?>(null)}
+    var leadSyncNotice by remember{mutableStateOf("")}
     var selectedTargetCaller by remember{mutableStateOf<User?>(null)}
     var selectedStatusLead by remember{mutableStateOf<CrmLead?>(null)}
     var selectedNotesLead by remember{mutableStateOf<CrmLead?>(null)}
@@ -830,6 +831,29 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val leads=remember(refresh){loadLeads(c).filter{it.projectName in projectNames}}
     val notices=remember(refresh){loadNotices(c).filter{it.audience=="All"||it.audience=="Team Leads"}.asReversed()}
     val connected=leads.count{it.status=="Connected" || it.status=="Interested" || it.status=="Converted"}
+    fun persistTeamLeadChanges(changes: List<Pair<CrmLead, String>>, auditLabel: String) {
+        if (changes.isEmpty()) return
+        leadSyncNotice = "Syncing ${changes.size} lead change(s)…"
+        Thread {
+            var error: String? = null
+            for ((updatedLead, callerId) in changes) {
+                error = SupabaseAuth.syncTeamLeadLead(c, me, updatedLead, callerId)
+                if (error != null) break
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (error != null) {
+                    leadSyncNotice = "Cloud sync failed: $error"
+                } else {
+                    val changed = changes.associate { it.first.id to it.first }
+                    saveLeads(c, loadLeads(c).map { changed[it.id] ?: it })
+                    val stamp = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+                    saveAudit(c, listOf(AuditEntry(System.currentTimeMillis().toString(), "$auditLabel • ${changes.size} lead(s) • ${me.name}", stamp)) + loadAudit(c))
+                    leadSyncNotice = "Cloud synced successfully • ${changes.size} lead(s)."
+                    refresh++
+                }
+            }
+        }.start()
+    }
     val scheduledCallbacks=leads.filter{it.status=="Schedule Call Back" && it.callbackAt.isNotBlank()}.sortedBy{it.callbackAt}
     val todayCallbackDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault()).format(java.util.Date())
     val overdueCallbacks=scheduledCallbacks.count{isCallbackOverdue(it.callbackAt)}
@@ -843,6 +867,7 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
     val searchedFollowUpLeads=filteredFollowUpLeads.filter{lead->lead.name.contains(followUpSearch.trim(),true)||lead.phone.contains(followUpSearch.trim(),true)}
     val selectedVisibleFollowUps=searchedFollowUpLeads.filter{it.id in selectedFollowUpLeadIds}
     val bulkEligibleCallers=team.filter{caller->selectedVisibleFollowUps.isNotEmpty()&&selectedVisibleFollowUps.all{lead->assignments.any{a->a.userId==caller.id&&a.projectName==lead.projectName}}}
+    if (leadSyncNotice.isNotBlank()) item { Text(leadSyncNotice, color=if (leadSyncNotice.startsWith("Cloud sync failed")) Color(0xFFD45B68) else violet, fontSize=11.sp, modifier=Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(10.dp)) }
     Scaffold(containerColor=canvas,bottomBar={NavigationBar(containerColor=Color.White){listOf("Overview","Teams","Callbacks","Follow-ups","Reports","Updates").forEach{section->NavigationBarItem(selected=teamLeadSection==section,onClick={teamLeadSection=section},icon={Icon(when(section){"Overview"->Icons.Default.Dashboard;"Teams"->Icons.Default.Groups;"Callbacks"->Icons.Default.Schedule;"Follow-ups"->Icons.Default.EventNote;"Reports"->Icons.Default.Assessment;else->Icons.Default.Campaign},null)},label={Text(section,fontSize=9.sp)})}}}){innerPadding->
     LazyColumn(Modifier.fillMaxSize().background(canvas).padding(innerPadding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
