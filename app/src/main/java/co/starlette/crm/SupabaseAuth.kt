@@ -379,6 +379,50 @@ internal object SupabaseAuth {
             null
         } catch (e: Exception) { e.message ?: "Network error while syncing lead." }
     }
+    fun downloadTeamLeadProjectLeads(context: Context, teamLead: User): Pair<List<CrmLead>?, String?> {
+        return try {
+            val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
+            if (prefs.getString("crm_role", "") != "Team Lead" || prefs.getString("user_id", "") != teamLead.id) {
+                return null to "Only the signed-in Team Lead can refresh project leads."
+            }
+            val access = prefs.getString("access_token", null) ?: return null to "Session expired. Sign in again."
+            val (projectStatus, projectBody) = request(
+                "/rest/v1/projects?select=id,name&owner_team_lead_id=eq.${teamLead.id}&status=eq.Active",
+                "GET", access
+            )
+            if (projectStatus !in 200..299) return null to "Project refresh failed ($projectStatus)."
+            val projects = JSONArray(projectBody)
+            val refreshed = mutableListOf<CrmLead>()
+            for (i in 0 until projects.length()) {
+                val project = projects.getJSONObject(i)
+                val projectId = project.optString("id")
+                val projectName = project.optString("name")
+                if (projectId.isBlank() || projectName.isBlank()) return null to "Cloud returned an invalid project mapping."
+                val (leadStatus, leadBody) = request(
+                    "/rest/v1/leads?select=id,client_id,name,phone,notes,status,assigned_to,callback_at,converted_at&project_id=eq.$projectId&order=created_at.desc",
+                    "GET", access
+                )
+                if (leadStatus !in 200..299) return null to "Lead refresh failed for $projectName ($leadStatus)."
+                val rows = JSONArray(leadBody)
+                for (j in 0 until rows.length()) {
+                    val row = rows.getJSONObject(j)
+                    val stableId = row.optString("client_id").takeIf { it.isNotBlank() } ?: row.optString("id")
+                    if (stableId.isBlank()) return null to "A cloud lead is missing its stable ID."
+                    refreshed.add(CrmLead(
+                        stableId, row.optString("name"), row.optString("phone"), projectName,
+                        row.optString("notes"), row.optString("status", "New"), row.optString("assigned_to"),
+                        row.optString("callback_at"), row.optString("converted_at")
+                    ))
+                }
+            }
+            val duplicates = refreshed.groupBy { it.id }.filterValues { it.size > 1 }.keys
+            if (duplicates.isNotEmpty()) return null to "Duplicate cloud lead mappings found (${duplicates.size}). Ask Admin to resolve them."
+            refreshed to null
+        } catch (e: Exception) {
+            null to (e.message ?: "Network error while refreshing Team Lead project leads.")
+        }
+    }
+
     fun downloadCallerAssignedLeads(context: Context, caller: User): Pair<List<CrmLead>?, String?> {
         return try {
             val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
