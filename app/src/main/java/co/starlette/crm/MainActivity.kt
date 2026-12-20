@@ -86,6 +86,8 @@ private fun createBackupJson(c:Context):String {
 }
 private object AdminCloudBackupScheduler {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    // Serialize cloud writes so an older snapshot cannot finish after and overwrite a newer one.
+    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var pending: Runnable? = null
 
     fun schedule(context: Context) {
@@ -95,7 +97,7 @@ private object AdminCloudBackupScheduler {
         pending?.let { handler.removeCallbacks(it) }
         val task = Runnable {
             if (app.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).getString("crm_role", "") == "Admin") {
-                Thread {
+                executor.execute {
                     val snapshot = createBackupJson(app)
                     val backupError = SupabaseAuth.uploadAdminSnapshot(app, snapshot)
                     if (backupError != null) {
@@ -107,7 +109,7 @@ private object AdminCloudBackupScheduler {
                     } else {
                         android.util.Log.i("STARLETTE_CRM", "Automatic CRM data sync complete: $summary")
                     }
-                }.start()
+                }
             }
         }
         pending = task
