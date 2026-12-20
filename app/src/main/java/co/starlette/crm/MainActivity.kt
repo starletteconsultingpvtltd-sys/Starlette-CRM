@@ -163,6 +163,10 @@ private fun restoreBackupJson(c:Context,raw:String):Boolean {
         if(!requiredStrings(users,"id","name","role","pass")) return false
         if(!requiredStrings(projects,"name","client","status","leadId")) return false
         if(!requiredStrings(assignments,"userId","leadId","projectName")) return false
+        if((0 until assignments.length()).any { index ->
+            val item=assignments.getJSONObject(index)
+            item.has("teamId") && item.opt("teamId") !is String
+        }) return false
         if(!requiredStrings(leads,"id","name","phone","projectName","notes","status","assignedTo","callbackAt","convertedAt")) return false
         if(!requiredStrings(notices,"id","title","message","createdAt")) return false
         if(!requiredStrings(audit,"id","action","createdAt")) return false
