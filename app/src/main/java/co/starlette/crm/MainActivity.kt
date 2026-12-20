@@ -920,21 +920,27 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
         leadSyncNotice = "Syncing ${changes.size} lead change(s)…"
         Thread {
             var error: String? = null
+            val completedChanges = mutableListOf<Pair<CrmLead, String>>()
             for ((updatedLead, callerId) in changes) {
                 val localTeamId = loadAssignments(c).firstOrNull { it.userId == callerId && it.projectName == updatedLead.projectName }?.teamId.orEmpty()
                 error = SupabaseAuth.syncTeamLeadLead(c, me, updatedLead, callerId, localTeamId)
                 if (error != null) break
+                completedChanges.add(updatedLead to callerId)
             }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                if (error != null) {
-                    leadSyncNotice = "Cloud sync failed: $error"
-                } else {
-                    val changed = changes.associate { it.first.id to it.first }
+                if (completedChanges.isNotEmpty()) {
+                    // Persist each cloud-confirmed item even if a later item in this batch fails.
+                    // This keeps the device and cloud aligned after a partial remote success.
+                    val changed = completedChanges.associate { it.first.id to it.first }
                     saveLeads(c, loadLeads(c).map { changed[it.id] ?: it })
                     val stamp = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
-                    saveAudit(c, listOf(AuditEntry(System.currentTimeMillis().toString(), "$auditLabel • ${changes.size} lead(s) • ${me.name}", stamp)) + loadAudit(c))
-                    leadSyncNotice = "Cloud synced successfully • ${changes.size} lead(s)."
+                    saveAudit(c, listOf(AuditEntry(System.currentTimeMillis().toString(), "$auditLabel • ${completedChanges.size}/${changes.size} lead(s) • ${me.name}", stamp)) + loadAudit(c))
                     refresh++
+                }
+                leadSyncNotice = if (error != null) {
+                    "Cloud sync stopped after ${completedChanges.size}/${changes.size} lead(s): $error"
+                } else {
+                    "Cloud synced successfully • ${completedChanges.size} lead(s)."
                 }
             }
         }.start()
