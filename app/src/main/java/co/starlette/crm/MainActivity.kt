@@ -2352,7 +2352,7 @@ private val permissionOptions=listOf("View team performance","Assign leads","Rea
  }},confirmButton={Button(enabled=name.trim().length>=2&&leadId.isNotBlank()&&projectName.isNotBlank(),onClick={create(name.trim(),leadId,projectName)}){Text("Create team")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 @Composable private fun AssignCallerToTeamDialog(team:Team,users:List<User>,assignments:List<Assignment>,close:()->Unit,save:(User)->Unit){
- val available=users.filter{it.role=="Caller"&&it.active&&assignments.none{a->a.userId==it.id&&a.teamId!=team.id}};var chosen by remember{mutableStateOf(available.firstOrNull()?.id?:"")};var expanded by remember{mutableStateOf(false)}
+ val available=users.filter{u->u.role=="Caller"&&u.active&&assignments.none{a->a.userId==u.id&&!(a.leadId==team.leadId&&a.projectName==team.projectName&&(a.teamId.isBlank()||a.teamId==team.id))}};var chosen by remember(team.id,available){mutableStateOf(available.firstOrNull()?.id?:"")};var expanded by remember{mutableStateOf(false)}
  AlertDialog(onDismissRequest=close,title={Text("Add caller • "+team.name)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
   Text("Team Leader: "+team.leadId+" • Project: "+team.projectName,fontSize=11.sp,color=muted)
   Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth(),enabled=available.isNotEmpty()){Text(available.firstOrNull{it.id==chosen}?.name?:"Select active Caller")};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){available.forEach{u->DropdownMenuItem(text={Text(u.name+" • "+u.id)},onClick={chosen=u.id;expanded=false})}}}
