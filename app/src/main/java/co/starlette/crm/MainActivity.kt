@@ -782,8 +782,6 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }
         }
         if(callerSection=="Updates"){
-        if(teamLeadSection=="Callbacks" && !canViewFollowUps)item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("Your account does not have permission to view callbacks. Contact Admin if access is required.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
-        if(teamLeadSection=="Follow-ups" && !canViewFollowUps)item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("Your account does not have permission to view follow-ups. Contact Admin if access is required.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
         item{Text("Team Announcements",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
         if(notices.isEmpty()) item{Text("No announcements yet.",fontSize=12.sp,color=muted)}
         items(notices){notice->
