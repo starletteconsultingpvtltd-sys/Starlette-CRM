@@ -481,10 +481,11 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         }.start()
     }
     LaunchedEffect(me.id) { refreshCallerCloud() }
-    val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
-    val projectNames=assignments.map{it.projectName}.toSet()
+    // Caller workspaces are derived from the Caller’s assigned leads, not the
+    // shared Admin assignment table (which stores Team Lead/team ownership locally).
+    val leads=remember(refresh){loadLeads(c).filter{it.assignedTo==me.id}}
+    val projectNames=leads.map{it.projectName}.toSet()
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
-    val leads=remember(refresh){loadLeads(c).filter{it.assignedTo==me.id && it.projectName in projectNames}}
     val filteredLeads=leads.filter{(selectedLeadFilter=="All statuses" || it.status==selectedLeadFilter) && (selectedProjectFilter=="All projects" || it.projectName==selectedProjectFilter)}
     val visibleLeads=filteredLeads.filter{it.name.contains(search.trim(),true)||it.phone.contains(search.trim(),true)||it.projectName.contains(search.trim(),true)}
     val priorityOrder=listOf("Follow-up","New","Attempted","Not Connected")
