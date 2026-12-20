@@ -1958,8 +1958,48 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
      }.start()
  }
  if(selected!=null)PermissionDialog(selected!!,{selected=null}){perms->val edited=selected!!;profileSaving=true;Thread{val error=SupabaseAuth.updateProfile(c,edited.id,edited.name,edited.active,perms,edited.target);android.os.Handler(android.os.Looper.getMainLooper()).post{profileSaving=false;if(error==null){change(users.map{if(it.id==edited.id)it.copy(permissions=perms)else it});record("Updated permissions for Team Lead: ${edited.name} (${edited.id}) • ${perms.size} permissions enabled");notice="Team Lead permissions updated in Supabase."}else notice="Permission update failed: $error";selected=null}}.start()}
- if(resetTarget!=null)ResetPasswordDialog(resetTarget!!,{resetTarget=null}){pw->change(users.map{if(it.id==resetTarget!!.id)it.copy(pass=hash(pw))else it});record("Reset password for account: ${resetTarget!!.name}");resetTarget=null;notice="Password reset on this device. Share the new password securely."}
- if(removeTarget!=null)AlertDialog(onDismissRequest={removeTarget=null},title={Text("Remove account?")},text={Text("This will remove ${removeTarget!!.name} from this device. Their assignments and access links will also be cleaned up.")},confirmButton={TextButton(onClick={val removed=removeTarget!!;change(users.filterNot{it.id==removed.id});if(removed.role=="Caller"){assignments=assignments.filterNot{it.userId==removed.id};saveAssignments(c,assignments);leads=leads.map{if(it.assignedTo==removed.id)it.copy(assignedTo="")else it};saveLeads(c,leads)}else if(removed.role=="Team Lead"){val removedTeamIds=teams.filter{it.leadId==removed.id}.map{it.id}.toSet();teams=teams.filterNot{it.leadId==removed.id};saveTeams(c,teams);assignments=assignments.filterNot{it.leadId==removed.id}.map{if(it.teamId in removedTeamIds)it.copy(teamId="")else it};saveAssignments(c,assignments);projects=projects.map{if(it.leadId==removed.id)it.copy(leadId="")else it};saveProjects(c,projects)};record("Removed ${removed.role} account and cleaned related assignments: ${removed.name} (${removed.id})");removeTarget=null;notice="Account removed. Related assignments were cleaned up; lead records were retained."}){Text("Remove",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={removeTarget=null}){Text("Cancel")}})
+ if(resetTarget!=null)ResetPasswordDialog(resetTarget!!,{resetTarget=null}){pw->
+      val target=resetTarget!!
+      if(profileSaving)return@ResetPasswordDialog
+      profileSaving=true
+      Thread {
+          val error=SupabaseAuth.adminResetPassword(c,target.id,pw)
+          android.os.Handler(android.os.Looper.getMainLooper()).post {
+              profileSaving=false
+              if(error==null){
+                  change(users.map{if(it.id==target.id)it.copy(pass=hash(pw))else it})
+                  record("Reset Supabase Auth password for account: ${target.name} (${target.id})")
+                  notice="Password reset successfully in Supabase Auth."
+              }else notice="Password reset failed: $error"
+              resetTarget=null
+          }
+      }.start()
+  }
+ if(removeTarget!=null)AlertDialog(onDismissRequest={if(!profileSaving)removeTarget=null},title={Text("Remove account?")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Permanently delete ${removeTarget!!.name}'s Supabase Auth account and CRM profile. Related cloud assignments and attendance will be cleaned up.");Text("This action cannot be undone.",fontSize=12.sp,color=Color(0xFFD45B68))}},confirmButton={TextButton(enabled=!profileSaving,onClick={
+      val removed=removeTarget!!
+      profileSaving=true
+      Thread {
+          val error=SupabaseAuth.adminDeleteUser(c,removed.id)
+          android.os.Handler(android.os.Looper.getMainLooper()).post {
+              profileSaving=false
+              if(error==null){
+                  change(users.filterNot{it.id==removed.id})
+                  if(removed.role=="Caller"){
+                      assignments=assignments.filterNot{it.userId==removed.id};saveAssignments(c,assignments)
+                      leads=leads.map{if(it.assignedTo==removed.id)it.copy(assignedTo="")else it};saveLeads(c,leads)
+                  }else if(removed.role=="Team Lead"){
+                      val removedTeamIds=teams.filter{it.leadId==removed.id}.map{it.id}.toSet()
+                      teams=teams.filterNot{it.leadId==removed.id};saveTeams(c,teams)
+                      assignments=assignments.filterNot{it.leadId==removed.id}.map{if(it.teamId in removedTeamIds)it.copy(teamId="")else it};saveAssignments(c,assignments)
+                      projects=projects.map{if(it.leadId==removed.id)it.copy(leadId="")else it};saveProjects(c,projects)
+                  }
+                  record("Deleted Supabase Auth account and cleaned CRM links: ${removed.name} (${removed.id})")
+                  notice="Account permanently deleted from Supabase Auth and CRM."
+              }else notice="Account deletion failed: $error"
+              removeTarget=null
+          }
+      }.start()
+  }){Text(if(profileSaving)"Removing…" else "Permanently delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(enabled=!profileSaving,onClick={removeTarget=null}){Text("Cancel")}})
  if(editLeadTarget!=null)EditLeadDialog(editLeadTarget!!,projects,{editLeadTarget=null}){name,phone,project,notes->val updated=editLeadTarget!!.copy(name=name,phone=phone,projectName=project,notes=notes);if(leads.any{it.id!=updated.id&&leadDuplicateKey(it)==leadDuplicateKey(updated)}){notice="This phone number already exists in the selected project."}else{leads=leads.map{if(it.id==updated.id)updated else it};saveLeads(c,leads);record("Edited lead details: ${name} (${phone})");editLeadTarget=null;notice="Lead details updated."}}
   if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status,callbackAt->leads=leads.map{if(it.id==leadStatusTarget!!.id)withLeadStatus(it,status,callbackAt)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
  if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This will permanently remove "+deleteLeadTarget!!.name+" from this device.")},confirmButton={TextButton(onClick={leads=leads.filterNot{it.id==deleteLeadTarget!!.id};saveLeads(c,leads);record("Deleted lead: ${deleteLeadTarget!!.name}");deleteLeadTarget=null;notice="Lead deleted."}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
