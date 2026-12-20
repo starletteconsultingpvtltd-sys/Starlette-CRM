@@ -2009,13 +2009,22 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
         val chosenIds=selectedLeadIds.intersect(leads.map{it.id}.toSet())
         val removedLeads=leads.filter{it.id in chosenIds}
         val removedCount=removedLeads.size
-        leads=leads.filterNot{it.id in chosenIds}
-        saveLeads(c,leads)
-        record("Bulk deleted $removedCount leads")
-        selectedLeadIds=emptySet()
-        confirmBulkDelete=false
-        notice="$removedCount leads deleted locally; syncing cloud…"
-        Thread{val error=SupabaseAuth.deleteAdminLegacyRecords(c,"lead",removedLeads.map{it.id});android.os.Handler(android.os.Looper.getMainLooper()).post{notice=if(error==null)"$removedCount selected leads deleted from cloud." else "$removedCount leads removed locally, but cloud delete failed: $error"}}.start()
+        notice="Deleting $removedCount leads from cloud…"
+        Thread{
+            val error=SupabaseAuth.deleteAdminLegacyRecords(c,"lead",removedLeads.map{it.id})
+            android.os.Handler(android.os.Looper.getMainLooper()).post{
+                if(error==null){
+                    leads=leads.filterNot{it.id in chosenIds}
+                    saveLeads(c,leads)
+                    record("Bulk deleted $removedCount leads")
+                    selectedLeadIds=emptySet()
+                    confirmBulkDelete=false
+                    notice="$removedCount selected leads deleted."
+                }else{
+                    notice="Cloud delete failed; all $removedCount leads were kept locally: $error"
+                }
+            }
+        }.start()
     }){Text("Delete permanently",color=Color(0xFFD45B68))}},
     dismissButton={TextButton(onClick={confirmBulkDelete=false}){Text("Cancel")}}
  )
@@ -2125,7 +2134,7 @@ item{Row(verticalAlignment=Alignment.CenterVertically){Text("Team accounts",font
   }){Text(if(profileSaving)"Removing…" else "Permanently delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(enabled=!profileSaving,onClick={removeTarget=null}){Text("Cancel")}})
  if(editLeadTarget!=null)EditLeadDialog(editLeadTarget!!,projects,{editLeadTarget=null}){name,phone,project,notes->val updated=editLeadTarget!!.copy(name=name,phone=phone,projectName=project,notes=notes);if(leads.any{it.id!=updated.id&&leadDuplicateKey(it)==leadDuplicateKey(updated)}){notice="This phone number already exists in the selected project."}else{leads=leads.map{if(it.id==updated.id)updated else it};saveLeads(c,leads);record("Edited lead details: ${name} (${phone})");editLeadTarget=null;notice="Lead details updated."}}
   if(leadStatusTarget!=null)LeadStatusDialog(leadStatusTarget!!,{leadStatusTarget=null}){status,callbackAt->leads=leads.map{if(it.id==leadStatusTarget!!.id)withLeadStatus(it,status,callbackAt)else it};saveLeads(c,leads);record("Updated lead ${leadStatusTarget!!.name} status to ${status}");leadStatusTarget=null;notice="Lead status updated."}
- if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This permanently removes "+deleteLeadTarget!!.name+" from this device and, after cloud sync, from Supabase.")},confirmButton={TextButton(onClick={val removedLead=deleteLeadTarget!!;leads=leads.filterNot{it.id==removedLead.id};saveLeads(c,leads);record("Deleted lead: ${removedLead.name}");deleteLeadTarget=null;notice="Lead deleted locally; syncing cloud…";Thread{val error=SupabaseAuth.deleteAdminLegacyRecords(c,"lead",listOf(removedLead.id));android.os.Handler(android.os.Looper.getMainLooper()).post{notice=if(error==null)"Lead ${removedLead.name} deleted from cloud." else "Lead removed locally, but cloud delete failed: $error"}}.start()}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
+ if(deleteLeadTarget!=null)AlertDialog(onDismissRequest={deleteLeadTarget=null},title={Text("Delete lead?")},text={Text("This permanently removes "+deleteLeadTarget!!.name+" from this device and Supabase.")},confirmButton={TextButton(onClick={val removedLead=deleteLeadTarget!!;notice="Deleting lead from cloud…";Thread{val error=SupabaseAuth.deleteAdminLegacyRecords(c,"lead",listOf(removedLead.id));android.os.Handler(android.os.Looper.getMainLooper()).post{if(error==null){leads=leads.filterNot{it.id==removedLead.id};saveLeads(c,leads);record("Deleted lead: ${removedLead.name}");deleteLeadTarget=null;notice="Lead ${removedLead.name} deleted."}else{notice="Cloud delete failed; ${removedLead.name} was kept locally: $error"}}}.start()}){Text("Delete",color=Color(0xFFD45B68))}},dismissButton={TextButton(onClick={deleteLeadTarget=null}){Text("Cancel")}})
 
   if(bulkAccountAction.isNotBlank()){
       val eligible=users.filter{u->val q=teamSearch.trim();(q.isBlank()||u.name.contains(q,true)||u.id.contains(q,true)||u.role.contains(q,true))&&(teamRoleFilter=="All roles"||u.role==teamRoleFilter)&&(teamStatusFilter=="All accounts"||(teamStatusFilter=="Active"&&u.active)||(teamStatusFilter=="Inactive"&&!u.active))&&(if(bulkAccountAction=="Activate")!u.active else u.active&&u.role!="Admin"&&u.id!=me.id)}
