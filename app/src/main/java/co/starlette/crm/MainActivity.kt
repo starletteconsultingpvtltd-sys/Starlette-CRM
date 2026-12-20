@@ -431,6 +431,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     var selectedCallerLeadIds by remember{mutableStateOf(setOf<String>())}
     var showCallerBulkStatus by remember{mutableStateOf(false)}
     var showPasswordChange by remember{mutableStateOf(false)}
+    var callerSyncNotice by remember{mutableStateOf("")}
     val assignments=remember(refresh){loadAssignments(c).filter{it.userId==me.id}}
     val projectNames=assignments.map{it.projectName}.toSet()
     val projects=remember(refresh){loadProjects(c).filter{it.name in projectNames}}
@@ -474,6 +475,7 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
             Spacer(Modifier.height(8.dp))
             Text("Hello, "+me.name+" 👋",fontSize=22.sp,fontWeight=FontWeight.Bold,color=ink)
             Text("Your assigned leads and daily work",fontSize=12.sp,color=muted)
+            if(callerSyncNotice.isNotBlank()) Text(callerSyncNotice,fontSize=11.sp,color=if(callerSyncNotice.startsWith("Cloud sync complete")||callerSyncNotice.startsWith("Cloud synced"))Color(0xFF16834A) else Color(0xFFB45309))
             Spacer(Modifier.height(10.dp))
         }
         if(callerSection=="Overview"){
@@ -734,7 +736,10 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
         apply={status->
             val chosenIds=selectedCallerLeadIds.intersect(visibleLeads.map{it.id}.toSet())
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{lead->if(lead.id in chosenIds&&lead.assignedTo==me.id)withLeadStatus(lead,status,lead.callbackAt)else lead})
+            val changed=allLeads.map{lead->if(lead.id in chosenIds&&lead.assignedTo==me.id)withLeadStatus(lead,status,lead.callbackAt)else lead}
+            saveLeads(c,changed)
+            val syncErrors=changed.filter{it.id in chosenIds && it.assignedTo==me.id}.mapNotNull{SupabaseAuth.syncCallerLead(c,me,it)}
+            callerSyncNotice=if(syncErrors.isEmpty())"Cloud sync complete for ${chosenIds.size} lead updates." else "Saved locally; cloud sync issue: ${syncErrors.first()}"
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER BULK STATUS UPDATE • ${chosenIds.size} leads • $status • ${me.name}",stamp))+loadAudit(c))
             selectedCallerLeadIds=emptySet()
@@ -745,7 +750,10 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     selectedStatusLead?.let{lead->
         LeadStatusDialog(lead,{selectedStatusLead=null}){status,callbackAt->
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)withLeadStatus(it,status,callbackAt)else it})
+            val changed=allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)withLeadStatus(it,status,callbackAt)else it}
+            saveLeads(c,changed)
+            val updated=changed.firstOrNull{it.id==lead.id && it.assignedTo==me.id}
+            callerSyncNotice=updated?.let{SupabaseAuth.syncCallerLead(c,me,it)?.let{"Saved locally; cloud sync issue: $it"} ?: "Cloud synced: ${lead.name} status."} ?: "Lead is no longer assigned to you."
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER STATUS UPDATE • ${lead.name} • $status${if(callbackAt.isNotBlank())" • $callbackAt" else ""} • ${me.name}",stamp))+loadAudit(c))
             selectedStatusLead=null
@@ -755,7 +763,10 @@ private fun CallerPanel(c:Context,me:User,users:List<User>,updateUsers:(List<Use
     selectedNotesLead?.let{lead->
         LeadNotesDialog(lead,{selectedNotesLead=null}){notes->
             val allLeads=loadLeads(c)
-            saveLeads(c,allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(notes=notes)else it})
+            val changed=allLeads.map{if(it.id==lead.id && it.assignedTo==me.id)it.copy(notes=notes)else it}
+            saveLeads(c,changed)
+            val updated=changed.firstOrNull{it.id==lead.id && it.assignedTo==me.id}
+            callerSyncNotice=updated?.let{SupabaseAuth.syncCallerLead(c,me,it)?.let{"Saved locally; cloud sync issue: $it"} ?: "Cloud synced: ${lead.name} notes."} ?: "Lead is no longer assigned to you."
             val stamp=java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",java.util.Locale.getDefault()).format(java.util.Date())
             saveAudit(c,listOf(AuditEntry(System.currentTimeMillis().toString(),"CALLER NOTES UPDATED • ${lead.name} • ${me.name}",stamp))+loadAudit(c))
             selectedNotesLead=null
