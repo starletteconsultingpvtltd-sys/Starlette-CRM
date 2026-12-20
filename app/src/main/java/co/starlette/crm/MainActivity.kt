@@ -1060,6 +1060,69 @@ private fun TeamLeadPanel(c:Context,me:User,users:List<User>,updateUsers:(List<U
             }
         }
         }
+        if(teamLeadSection=="Teams"){
+            if(!canViewProjectData){
+                item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("Your account does not have permission to view project and team data. Contact Admin if access is required.",Modifier.padding(16.dp),fontSize=12.sp,color=muted)}}
+            }else{
+                item{
+                    Text("My Teams & Caller Allocation",fontSize=19.sp,fontWeight=FontWeight.Bold,color=ink)
+                    Text("Only teams and callers assigned to your Team Lead account are shown here.",fontSize=11.sp,color=muted)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Stat("Teams",teams.size.toString(),Modifier.weight(1f))
+                        Stat("Active callers",team.size.toString(),Modifier.weight(1f))
+                    }
+                }
+                if(teams.isEmpty())item{Surface(color=Color.White,shape=RoundedCornerShape(14.dp)){Text("No teams are assigned to you yet. Contact Admin to create or allocate a team.",Modifier.padding(14.dp),fontSize=12.sp,color=muted)}}
+                items(teams,key={it.id}){ownedTeam->
+                    val members=assignments.filter{a->a.leadId==me.id&&a.teamId==ownedTeam.id&&a.projectName==ownedTeam.projectName}
+                        .mapNotNull{a->users.firstOrNull{u->u.id==a.userId&&u.role=="Caller"&&u.active}}
+                        .distinctBy{it.id}
+                    val memberIds=members.map{it.id}.toSet()
+                    val teamLeads=leads.filter{it.projectName==ownedTeam.projectName&&it.assignedTo in memberIds}
+                    Surface(color=Color.White,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
+                        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Text(ownedTeam.name,fontWeight=FontWeight.Bold,color=ink,fontSize=15.sp)
+                            Text(ownedTeam.projectName,fontSize=11.sp,color=violet)
+                            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                                Stat("Callers",members.size.toString(),Modifier.weight(1f))
+                                Stat("Leads",teamLeads.size.toString(),Modifier.weight(1f))
+                                Stat("Converted",teamLeads.count{it.status=="Converted"}.toString(),Modifier.weight(1f))
+                            }
+                            Text("Caller roster",fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp)
+                            if(members.isEmpty())Text("No active callers are assigned to this team.",fontSize=11.sp,color=muted)
+                            members.forEach{caller->
+                                val callerLeads=teamLeads.filter{it.assignedTo==caller.id}
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text(caller.name,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=ink)
+                                        Text(caller.id,fontSize=10.sp,color=muted)
+                                    }
+                                    Text("${callerLeads.size} leads • ${callerLeads.count{it.status=="Converted"}} converted",fontSize=10.sp,color=violet)
+                                }
+                                if(caller!=members.last())Divider(color=lavender)
+                            }
+                        }
+                    }
+                }
+                item{
+                    Text("Project-level callers",fontSize=16.sp,fontWeight=FontWeight.Bold,color=ink)
+                    Text("Callers assigned to your projects without a dedicated team.",fontSize=11.sp,color=muted)
+                }
+                val projectLevelAssignments=assignments.filter{a->a.leadId==me.id&&a.teamId.isBlank()&&projects.any{p->p.name==a.projectName}}
+                val projectLevelCallers=projectLevelAssignments.mapNotNull{a->users.firstOrNull{u->u.id==a.userId&&u.role=="Caller"&&u.active}?.let{u->u to a.projectName}}.distinctBy{it.first.id to it.second}
+                if(projectLevelCallers.isEmpty())item{Text("No project-level Caller assignments.",fontSize=11.sp,color=muted)}
+                items(projectLevelCallers){entry->
+                    val caller=entry.first
+                    val callerLeads=leads.filter{it.projectName==entry.second&&it.assignedTo==caller.id}
+                    Surface(color=Color.White,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()){
+                        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text(caller.name,fontWeight=FontWeight.SemiBold,color=ink,fontSize=12.sp);Text(entry.second,fontSize=10.sp,color=muted)}
+                            Text("${callerLeads.size} leads",fontSize=11.sp,color=violet)
+                        }
+                    }
+                }
+            }
+        }
         if(teamLeadSection=="Reports" && canViewPerformance){
             item{Text("Caller Performance",fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)}
             if(team.isEmpty()) item{Text("Caller performance will appear when callers are assigned.",fontSize=12.sp,color=muted)}
